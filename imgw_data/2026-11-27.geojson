@@ -3978,7 +3978,8 @@
                     "21": {},
                     "22": {},
                     "23": {}
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -4398,7 +4399,8 @@
                     "21": {},
                     "22": {},
                     "23": {}
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -4443,7 +4445,8 @@
                     "21": {},
                     "22": {},
                     "23": {}
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -5244,7 +5247,8 @@
                         "Wind_avg": 2.0,
                         "Wind_max": 3.2
                     }
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -27053,7 +27057,8 @@
                     "21": {},
                     "22": {},
                     "23": {}
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -27098,7 +27103,8 @@
                     "21": {},
                     "22": {},
                     "23": {}
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -27143,7 +27149,8 @@
                     "21": {},
                     "22": {},
                     "23": {}
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -28762,7 +28769,8 @@
                     "21": {},
                     "22": {},
                     "23": {}
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -33762,7 +33770,8 @@
                         "Wind_avg": 4.6,
                         "Wind_max": 7.3
                     }
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -50118,7 +50127,8 @@
                         "Wind_avg": 5.0,
                         "Wind_max": 6.8
                     }
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -57896,7 +57906,8 @@
                     "21": {},
                     "22": {},
                     "23": {}
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -65086,7 +65097,8 @@
                     "21": {},
                     "22": {},
                     "23": {}
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -70086,7 +70098,8 @@
                         "Wind_avg": 0.0,
                         "Wind_max": 0.7
                     }
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -96767,7 +96780,8 @@
                     "21": {},
                     "22": {},
                     "23": {}
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
