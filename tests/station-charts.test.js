@@ -363,9 +363,11 @@ test('precipitation summaries use archived totals for the start date of each hyd
     const propertiesByDate = new Map([
         ['2026-11-23', { Precip_24h: 0, Number_of_precip_measurements: 24 }],
         ['2026-11-24', { Precip_24h: 12.4, Number_of_precip_measurements: 24, Hourly: { '08': { Precip: 1.1 } } }],
-        ['2026-11-25', { Precip_24h: null }],
+        ['2026-11-25', { Precip_24h: null, Hourly: {} }],
         ['2026-11-26', { Precip_24h: 5.2, Number_of_precip_measurements: 24 }]
     ]);
+    const partialSlot = slots.find(slot => slot.utc > '2026-11-25T06:00:00Z' && slot.date === '2026-11-25');
+    propertiesByDate.get('2026-11-25').Hourly[partialSlot.localHour] = { Precip: 2.3 };
     const chartData = getChartData({ Station_id: 'station' }, { ...precipitation, hourlyKey: 'Precip' },
         '2026-11-24', new Map(), new Map(),
         { startDate: '2026-11-24', slots, propertiesByDate });
@@ -384,13 +386,13 @@ test('precipitation summaries use archived totals for the start date of each hyd
     ]);
     assert.deepEqual(summaries.map(match => match[2]), [
         'Precip_24h = 0.0 mm', 'Precip_24h = 12.4 mm',
-        'Precip_24h = brak danych', 'Precip_24h = 5.2 mm'
+        'Precip_24h = 2.3 mm', 'Precip_24h = 5.2 mm'
     ]);
     assert.deepEqual(summaries.map(match => match[1]), labels.map(match => match[1]));
     assert.doesNotMatch(plots[0], /station-chart-precipitation-summary/);
 });
 
-test('hydrological totals use all 24 UTC readings and reject partial archived sums', () => {
+test('hydrological totals sum available UTC readings and reject partial archived sums without readings', () => {
     for (const date of ['2026-11-23', '2026-10-24', '2026-03-28']) {
         const slots = getChartSlots(date);
         const period = slots.filter(slot => slot.utc > `${date}T06:00:00Z`);
@@ -414,7 +416,7 @@ test('hydrological totals use all 24 UTC readings and reject partial archived su
         delete propertiesByDate.get(last.date).Hourly[last.localHour].UTC[last.utc];
         const incomplete = getChartData({ Station_id: 'station' }, { ...precipitation, hourlyKey: 'Precip' },
             date, new Map(), new Map(), { startDate: date, slots, propertiesByDate });
-        assert.equal(incomplete.dailyPrecipitation.has(date), false);
+        assert.equal(incomplete.dailyPrecipitation.get(date), 2.3);
         if (date === '2026-10-24') {
             propertiesByDate.get(last.date).Hourly[last.localHour].Precip = 0.1;
             propertiesByDate.get(last.date).Hourly[last.localHour].UTC[last.utc] = { Precip: 0.1 };
@@ -425,7 +427,7 @@ test('hydrological totals use all 24 UTC readings and reject partial archived su
             delete propertiesByDate.get(repeated[0].date).Hourly[repeated[0].localHour].UTC[repeated[0].utc];
             const missingRepeat = getChartData({ Station_id: 'station' }, { ...precipitation, hourlyKey: 'Precip' },
                 date, new Map(), new Map(), { startDate: date, slots, propertiesByDate });
-            assert.equal(missingRepeat.dailyPrecipitation.has(date), false);
+            assert.equal(missingRepeat.dailyPrecipitation.get(date), 2.3);
         }
     }
 });
@@ -438,9 +440,13 @@ test('map data shares the verified hydrological totals with rankings and popups'
     for (const slot of slots) {
         (slot.date === date ? current : next).Hourly[slot.localHour] = { Precip: 0.1 };
     }
-    const partial = { Station_id: '2', Precip_24h: 5, Number_of_precip_measurements: 8 };
+    const partial = {
+        Station_id: '2', Precip_24h: 5, Number_of_precip_measurements: 8,
+        Hourly: { '08': { Precip: 0.2 }, '09': { Precip: 0.3 } }
+    };
+    const noMeasurements = { Station_id: '4', Precip_24h: 5, Number_of_precip_measurements: 8 };
     const verifiedZero = { Station_id: '3', Precip_24h: 0, Number_of_precip_measurements: 24 };
-    const data = { features: [current, partial, verifiedZero].map(properties => ({ properties })) };
+    const data = { features: [current, partial, verifiedZero, noMeasurements].map(properties => ({ properties })) };
     const context = vm.createContext({
         globalGeoJsonData: null,
         meteorologicalDate: '',
@@ -467,8 +473,9 @@ test('map data shares the verified hydrological totals with rankings and popups'
     );
     context.processData(data, 12, date, null, { features: [{ properties: next }] });
     assert.equal(current.Precip_24h, 2.4);
-    assert.equal(partial.Precip_24h, null);
+    assert.equal(partial.Precip_24h, 0.5);
     assert.equal(verifiedZero.Precip_24h, 0);
+    assert.equal(noMeasurements.Precip_24h, null);
     assert.equal(context.globalGeoJsonData, data);
 });
 

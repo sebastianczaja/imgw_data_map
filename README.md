@@ -76,10 +76,12 @@ przedziału między sąsiednimi podziałkami; doba hydrologiczna jest opisana da
 jej początku, również na częściowo widocznych krawędziach wykresu. U góry
 wykresu opadów widnieje `Precip_24h` dla doby od 06:00 UTC danego dnia do
 06:00 UTC następnego dnia (pomiary w przedziale od 07:00 do 06:00 UTC włącznie).
-Suma jest obliczana z 24 różnych pomiarów godzinowych IMGW, a nie pobierana jako
-gotowa suma dobowa. Mapa, zestawienia i wykresy przeliczają ją z dostępnych
-danych godzinowych lub wykorzystują sumę archiwalną z potwierdzonymi 24
-pomiarami; w przeciwnym razie pokazują brak danych. Samo wyświetlanie nie
+Pełna suma dobowa jest obliczana z 24 różnych pomiarów godzinowych IMGW, a nie
+pobierana jako gotowa suma dobowa. Mapa, zestawienia i wykresy pokazują sumę
+dostępnych pomiarów godzinowych również przed zakończeniem doby
+hydrologicznej. Jeśli nie ma żadnego dostępnego pomiaru, wykorzystują sumę
+archiwalną tylko wtedy, gdy potwierdzono 24 pomiary; w przeciwnym razie
+pokazują brak danych. Samo wyświetlanie nie
 nadpisuje plików archiwum; ostatnie sześć tygodni aktualizuje skrypt backfill.
 Dłuższe wykresy można przewijać
 poziomo, aby zachować czytelność godzin.

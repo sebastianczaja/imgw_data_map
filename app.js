@@ -1038,8 +1038,9 @@ function getDailyPrecipitation(date, propertiesByDate, slots = getHydrologicalHo
         if (value === undefined || value === null || value === '' || !Number.isFinite(Number(value))) return null;
         return Number(value);
     });
-    if (values.every(value => value !== null)) {
-        return getRoundedNumericValue(values.reduce((sum, value) => sum + value, 0));
+    const availableValues = values.filter(value => value !== null);
+    if (availableValues.length) {
+        return getRoundedNumericValue(availableValues.reduce((sum, value) => sum + value, 0));
     }
     const archived = propertiesByDate.get(date);
     return archived?.Number_of_precip_measurements === 24
@@ -1937,6 +1938,9 @@ function updateRankingsPanel(hourStr) {
     const primaryRankingValues = sortValues(primaryRankingKey, temperatureRankingDirection === 'highest' ? 1 : -1);
     const primaryBoundaryValue = primaryRankingValues[0]?.[primaryRankingKey];
     const oppositePrimaryBoundaryValue = primaryRankingValues[primaryRankingValues.length - 1]?.[primaryRankingKey];
+    const primaryMinimumBoundaryValue = temperatureRankingDirection === 'lowest'
+        ? primaryBoundaryValue
+        : oppositePrimaryBoundaryValue;
     const rankings = {
         temperature: {
             values: primaryRankingValues,
@@ -1949,7 +1953,9 @@ function updateRankingsPanel(hourStr) {
             highlight: true,
             boundaryValue: temperatureRankingDirection === 'lowest'
                 ? oppositePrimaryBoundaryValue
-                : primaryBoundaryValue
+                : primaryBoundaryValue,
+            highlightMinimum: ['Ta', 'Tmin_hour', 'Tmin', 'Tmax', 'Tmax_hour'].includes(selectedRankingParameter.key),
+            minimumBoundaryValue: primaryMinimumBoundaryValue
         },
         precipitation: { values: sortValues('precipitation', 1), unit: 'mm', shortName: 'Precip_24h', category: 'precipitation', key: 'precipitation', highlight: true, ...secondaryRankingSorts.precipitation },
         wind: { values: sortValues('wind', 1), unit: 'km/h', shortName: 'Wind_max', category: 'wind', key: 'wind', highlight: true, ...secondaryRankingSorts.wind }
@@ -1997,9 +2003,14 @@ function updateRankingsPanel(hourStr) {
         body.innerHTML = ranking.values.length
             ? ranking.values.map(entry => {
                 const isBoundaryValue = boundaryValue !== null && entry[ranking.key] === boundaryValue;
+                const isMinimumBoundaryValue = ranking.highlightMinimum &&
+                    ranking.minimumBoundaryValue !== null &&
+                    ranking.minimumBoundaryValue !== undefined &&
+                    entry[ranking.key] === ranking.minimumBoundaryValue &&
+                    entry[ranking.key] !== boundaryValue;
                 const highlightClass = ranking.highlight && isBoundaryValue
                     ? ' ranking-value-highlight'
-                    : '';
+                    : isMinimumBoundaryValue ? ' ranking-value-lowest-highlight' : '';
                 const unitSpacing = ranking.unit === '°C' ? '' : ' ';
                 const elevation = entry.elevation === null ? '—' : formatValue(entry.elevation, 0);
                 const temperatureClass = ranking.unit === '°C' ? ' ranking-value-temperature' : '';

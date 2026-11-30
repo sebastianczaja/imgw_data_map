@@ -92,7 +92,7 @@ test('ranking rows expose station ids for map label highlighting', () => {
     assert.match(rowFor(html, 'Alfa'), /^<tr data-station-id="12345">/);
 });
 
-test('all temperature parameters highlight only maximum values for every sort order', () => {
+test('temperature rankings highlight maxima red and selected minima blue for every sort order', () => {
     const features = [
         station('Zulu', 10.04), station('Alfa', -2), station('Beta', 4),
         station('Gamma', 10.03), station('Delta', -2), station('Inactive', 100, 'INACTIVE'),
@@ -106,7 +106,12 @@ test('all temperature parameters highlight only maximum values for every sort or
                     assert.match(rowFor(html, name), /ranking-value-highlight/, `${parameter} ${direction} ${sort} ${name}`);
                 }
                 for (const name of ['Alfa', 'Delta']) {
-                    assert.doesNotMatch(rowFor(html, name), /highlight/, `${parameter} ${direction} ${sort} ${name}`);
+                    if (parameter === 'Tg') {
+                        assert.doesNotMatch(rowFor(html, name), /highlight/, `${parameter} ${direction} ${sort} ${name}`);
+                    } else {
+                        assert.match(rowFor(html, name), /ranking-value-lowest-highlight/, `${parameter} ${direction} ${sort} ${name}`);
+                        assert.doesNotMatch(rowFor(html, name), /ranking-value-highlight/, `${parameter} ${direction} ${sort} ${name}`);
+                    }
                 }
                 assert.doesNotMatch(rowFor(html, 'Beta'), /highlight/);
                 assert.doesNotMatch(html, /Inactive|Missing/);
@@ -124,7 +129,7 @@ test('parameter dropdown selection drives the primary ranking independently of m
     assert.match(rowFor(html, 'Beta'), /<td class="ranking-value ranking-value-temperature">4\.0°C<\/td>/);
 });
 
-test('equal temperature extremes keep the maximum color, as on the map', () => {
+test('equal temperature extremes keep the maximum color rather than the minimum color', () => {
     const html = renderRanking('Ta', 'lowest', 'value', [station('Alfa', 2), station('Beta', 2)]);
     assert.match(rowFor(html, 'Alfa'), /ranking-value-highlight/);
     assert.doesNotMatch(html, /ranking-value-lowest-highlight/);
