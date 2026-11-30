@@ -23803,7 +23803,7 @@
                 "Number_of_measurements": 0,
                 "Precip_10min": 0.0,
                 "Precip_10min_time": "2026-11-26 14:50:00",
-                "Precip_24h": 148.5,
+                "Precip_24h": 0.0,
                 "Number_of_precip_measurements": 24,
                 "Hourly": {
                     "00": {
@@ -24658,7 +24658,7 @@
                 "Number_of_measurements": 0,
                 "Precip_10min": 0.0,
                 "Precip_10min_time": "2026-11-26 14:50:00",
-                "Precip_24h": 537.5,
+                "Precip_24h": 0.0,
                 "Number_of_precip_measurements": 24,
                 "Hourly": {
                     "00": {
