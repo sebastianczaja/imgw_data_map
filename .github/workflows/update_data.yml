@@ -2,7 +2,8 @@ name: Hourly IMGW Data Update
 
 on:
   schedule:
-    - cron: '20,30,40 * * * *'
+    - cron: '15 * * * *'
+    - cron: '30 * * * *'
     - cron: '11 4 * * *'
   workflow_dispatch:     # Pozwala uruchomić skrypt ręcznie jednym kliknięciem
 
@@ -18,6 +19,15 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+    - name: Informacja o uruchomieniu
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+        EVENT_SCHEDULE: ${{ github.event.schedule }}
+      run: |
+        echo "Zdarzenie: $EVENT_NAME"
+        echo "Harmonogram: $EVENT_SCHEDULE"
+        echo "Czas rozpoczęcia kroku (UTC): $(date -u +'%Y-%m-%d %H:%M:%S')"
+
     - name: Sprawdzenie kodu repozytorium
       uses: actions/checkout@v4
       with:

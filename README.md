@@ -2,11 +2,16 @@ abc
 
 ### Automatyczna aktualizacja
 
+Workflow planuje aktualizację co godzinę o :15 i :30 oraz uzupełnianie
+archiwum o 04:11 UTC. Godziny uruchomienia mogą się opóźnić, a GitHub Actions
+może pominąć uruchomienie. Log pokazuje zdarzenie, harmonogram i czas
+rozpoczęcia kroku w UTC; nie podaje pierwotnego czasu zaplanowania zdarzenia.
+
 Workflow aktualizuje dane na gałęzi `main` i przy starcie pobiera jej aktualny
 stan, również gdy uruchomienie czekało w kolejce. Ręczne uruchomienie także
 korzysta z `main`. Jeśli ktoś zmieni te same pliki podczas działania skryptu,
 publikacja może zakończyć się konfliktem; należy wtedy uruchomić workflow
-ponownie. Harmonogram GitHub Actions może być opóźniony lub pominięty.
+ponownie.
 
 ### Wysokości stacji
 
