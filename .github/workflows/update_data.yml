@@ -21,6 +21,7 @@ jobs:
     - name: Sprawdzenie kodu repozytorium
       uses: actions/checkout@v4
       with:
+        ref: refs/heads/main
         fetch-depth: 0
 
     - name: Konfiguracja Pythona
@@ -59,7 +60,7 @@ jobs:
             git commit -m "Aktualizacja bazy godzinowej IMGW: $(date +'%Y-%m-%d %H:%M')"
             git fetch origin main
             if ! git rebase origin/main; then
-              echo "Rebase z origin/main nie powiódł się. Prawdopodobnie jest konflikt między równoległymi uruchomieniami workflow."
+              echo "Rebase z origin/main nie powiódł się: repozytorium zmieniło się podczas aktualizacji. Uruchom workflow ponownie."
               exit 1
             fi
             git push origin HEAD:main

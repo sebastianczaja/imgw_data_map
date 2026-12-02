@@ -1,5 +1,13 @@
 abc
 
+### Automatyczna aktualizacja
+
+Workflow aktualizuje dane na gałęzi `main` i przy starcie pobiera jej aktualny
+stan, również gdy uruchomienie czekało w kolejce. Ręczne uruchomienie także
+korzysta z `main`. Jeśli ktoś zmieni te same pliki podczas działania skryptu,
+publikacja może zakończyć się konfliktem; należy wtedy uruchomić workflow
+ponownie. Harmonogram GitHub Actions może być opóźniony lub pominięty.
+
 ### Wysokości stacji
 
 Podczas aktualizacji danych wysokości stacji są pobierane z listy meteorologicznej
