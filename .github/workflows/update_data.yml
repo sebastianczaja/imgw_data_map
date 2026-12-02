@@ -2,8 +2,10 @@ name: Hourly IMGW Data Update
 
 on:
   schedule:
+    - cron: '0 * * * *'
     - cron: '15 * * * *'
     - cron: '30 * * * *'
+    - cron: '45 * * * *'
     - cron: '11 4 * * *'
   workflow_dispatch:     # Pozwala uruchomić skrypt ręcznie jednym kliknięciem
 

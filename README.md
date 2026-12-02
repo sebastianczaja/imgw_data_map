@@ -2,7 +2,7 @@ abc
 
 ### Automatyczna aktualizacja
 
-Workflow planuje aktualizację co godzinę o :15 i :30 oraz uzupełnianie
+Workflow planuje aktualizację co 15 minut (:00, :15, :30, :45) oraz uzupełnianie
 archiwum o 04:11 UTC. Godziny uruchomienia mogą się opóźnić, a GitHub Actions
 może pominąć uruchomienie. Log pokazuje zdarzenie, harmonogram i czas
 rozpoczęcia kroku w UTC; nie podaje pierwotnego czasu zaplanowania zdarzenia.
