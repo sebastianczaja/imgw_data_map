@@ -46494,7 +46494,8 @@
                         "Precip": 0.0
                     }
                 },
-                "Number_of_precip_measurements": 17
+                "Number_of_precip_measurements": 24,
+                "Precip_24h": 0.0
             }
         },
         {
