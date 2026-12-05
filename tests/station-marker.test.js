@@ -61,7 +61,7 @@ function renderMarkers(stations, date = '2026-11-22', hour = '12', latestDate = 
             .map(key => [key, (end - 86400000) / 1000]))
     ]));
     const groups = [
-        'etykietyTa', 'etykietyTmin', 'etykietyTmax', 'etykietyTminHour', 'etykietyTmaxHour',
+        'etykietyTa', 'etykietyTavg', 'etykietyTmin', 'etykietyTmax', 'etykietyTminHour', 'etykietyTmaxHour',
         'etykietyTg', 'etykietyOpady24h', 'etykietyOpady10min', 'etykietyWindAvg',
         'etykietyWindMax', 'etykietyElevation', 'etykietyStationName'
     ];
@@ -89,6 +89,7 @@ function renderMarkers(stations, date = '2026-11-22', hour = '12', latestDate = 
         updateRankingsPanel() {},
         updateLegendVisibility() {},
         getFreshGroundTemperature() { return null; },
+        getDailyAverageTemperature() { return 1; },
         formatStationPopupTime() { return ''; },
         addDataToParamGroup(value, suffix, className, position, latlng, popup, feature, group, elevation, extreme, key, missingCurrentValue) {
             if (options.values) options.values[`${feature.properties.Station_id}:${group}`] = value;
@@ -186,6 +187,12 @@ test('closed and missing stations have only clickable markers and remain filtera
     context.visibleStationStatuses.missing = true;
     add('missing', null, 'Tmin');
     assert.deepEqual(layers, ['marker']);
+});
+
+test('daily average temperature renders in its own map overlay', () => {
+    const sample = station('daily-average');
+    const markers = renderMarkers([sample]);
+    assert.equal(markers['daily-average:etykietyTavg'], '#2ecc71');
 });
 
 test('meteorological slots include both boundaries in Polish local time', () => {

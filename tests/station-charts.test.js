@@ -33,6 +33,29 @@ function getChartData(properties, parameter, dateStr = '2026-11-25', previousDay
     return context.getStationChartData(properties, parameter, rangeData);
 }
 
+function getTavgRankingValue(properties, dateStr, previousDayStations, nextDayStations) {
+    const context = vm.createContext({
+        meteorologicalDate: dateStr,
+        previousDayStations,
+        nextDayStations,
+        getRoundedNumericValue(value, decimals = 1) {
+            if (value === undefined || value === null || value === '' || !Number.isFinite(Number(value))) return null;
+            return Number(Number(value).toFixed(decimals));
+        },
+        convertMetersPerSecondToKilometersPerHour(value) {
+            return Number((Number(value) * 3.6).toFixed(1));
+        }
+    });
+    vm.runInContext([
+        source.slice(
+            source.indexOf('function getStationChartTimestampHour('),
+            source.indexOf('function getStationChartRange(')
+        ),
+        functionSource('getRankingParameterValue', 'clearMapData')
+    ].join('\n'), context);
+    return context.getRankingParameterValue(properties, { key: 'Tavg', category: 'temperature' }, '12');
+}
+
 function getChartSlots(startDate, endDate) {
     const context = vm.createContext({});
     vm.runInContext(
@@ -541,6 +564,29 @@ test('temperature summaries show centered daily extrema and mean of available Ta
     )].map(match => match[1]);
     assert.deepEqual(summaries.map(match => match[1]), dayLabels);
     assert.doesNotMatch(plots[1], /station-chart-temperature-summary/);
+});
+
+test('Tavg table value uses the same meteorological day and hourly readings as charts', () => {
+    const date = '2026-11-25';
+    const slots = getChartSlots(date, date);
+    const boundaryIndex = slots.findIndex(slot => slot.utc === `${date}T18:00:00Z`);
+    const previous = { Station_id: 'average', Hourly: {} };
+    const current = { Station_id: 'average', Hourly: {} };
+    for (const slot of slots.filter(item => item.index <= boundaryIndex)) {
+        if (slot.index === 2) continue;
+        const properties = slot.date === date ? current : previous;
+        properties.Hourly[slot.localHour] = {
+            Ta: slot.index === 0 ? 0 : slot.index === 1 ? 20 : 10
+        };
+    }
+
+    const average = getTavgRankingValue(
+        current,
+        date,
+        new Map([['average', previous]]),
+        new Map()
+    );
+    assert.equal(average, 10);
 });
 
 test('chart data selects repeated local hours by UTC timestamp', () => {

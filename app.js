@@ -105,6 +105,7 @@ map.whenReady(() => {
 
 // layer groups
 const etykietyTa = L.layerGroup();
+const etykietyTavg = L.layerGroup();
 const etykietyTmin = L.layerGroup();
 const etykietyTmax = L.layerGroup();
 const etykietyTminHour = L.layerGroup();
@@ -151,6 +152,7 @@ function setHoveredRankingStation(stationId, rankingRow = null) {
 
 const tempLayerMapping = [
     { key: 'Ta', label: 'Temperatura aktualna (Ta)', shortName: 'Ta', group: etykietyTa },
+    { key: 'Tavg', label: 'Temperatura średnia dobowa (Tavg)', shortName: 'Tavg', group: etykietyTavg },
     { key: 'Tmin_hour', label: 'Temperatura min. godzinowa (Tmin_hour)', shortName: 'Tmin_hour', group: etykietyTminHour },
     { key: 'Tmax_hour', label: 'Temperatura max. godzinowa (Tmax_hour)', shortName: 'Tmax_hour', group: etykietyTmaxHour },
     { key: 'Tmin', label: 'Temperatura minimalna (Tmin)', shortName: 'Tmin', group: etykietyTmin },
@@ -403,7 +405,7 @@ function hasRecentStationObservation(feature, end) {
 
 function getParameterCapability(feature, parameterKey) {
     const properties = feature?.properties;
-    const hourlyKey = ['Tmin_hour', 'Tmax_hour'].includes(parameterKey) ? 'Ta' : parameterKey;
+    const hourlyKey = ['Tavg', 'Tmin_hour', 'Tmax_hour'].includes(parameterKey) ? 'Ta' : parameterKey;
     const currentValue = properties?.Hourly?.[currentHourStr]?.[hourlyKey];
     if (getRoundedNumericValue(currentValue) !== null ||
         getRoundedNumericValue(properties?.[parameterKey]) !== null) return true;
@@ -432,7 +434,7 @@ function getMarkerStatus(feature, parameterKey) {
     const capability = getParameterCapability(feature, effectiveParameter);
     if (capability === false) return 'unsupported';
     if (feature?.properties?.Activity_check_failed) return 'incomplete';
-    const completenessParameter = ['Ta', 'Tmin_hour', 'Tmax_hour'].includes(effectiveParameter)
+    const completenessParameter = ['Ta', 'Tavg', 'Tmin_hour', 'Tmax_hour'].includes(effectiveParameter)
         ? 'Ta'
         : ['Precip', 'Wind_avg', 'Wind_max'].includes(effectiveParameter) ? effectiveParameter : null;
     const latestParameterHour = completenessParameter
@@ -471,7 +473,9 @@ function getMarkerStatus(feature, parameterKey) {
     }
     const parameterValue = parameterKey === 'Tg'
         ? getFreshGroundTemperature(feature?.properties)
-        : feature?.properties?.[parameterKey];
+        : parameterKey === 'Tavg'
+            ? getDailyAverageTemperature(feature?.properties)
+            : feature?.properties?.[parameterKey];
     if (parameterKey && getRoundedNumericValue(parameterValue) === null) {
         return capability === true && activity === 'active' && dayFinished ? 'missing' : 'incomplete';
     }
@@ -637,7 +641,7 @@ function addDataToParamGroup(rawValue, suffix, className, positionClass, latlng,
         if (extremeType === 'min') extraClass = ' ramka-min';
 
         const fullClassName = 'stacja-etykieta ' + className + ' ' + positionClass + extraClass;
-        const isTemperatureLayer = ['temp-aktualna', 'temp-min', 'temp-min-hour', 'temp-max', 'temp-max-hour', 'temp-grunt'].includes(className);
+        const isTemperatureLayer = ['temp-aktualna', 'temp-tavg', 'temp-min', 'temp-min-hour', 'temp-max', 'temp-max-hour', 'temp-grunt'].includes(className);
         const isPrecipitationLayer = ['opad-dobowy', 'opad-10min'].includes(className);
         const isWindLayer = ['wiatr-avg', 'wiatr-max'].includes(className);
 
@@ -703,6 +707,9 @@ function getFreshGroundTemperature(props) {
 
 function getFeatureTempValue(props, tempKey, hourStr) {
     if (!props) return null;
+    if (tempKey === 'Tavg') {
+        return getDailyAverageTemperature(props);
+    }
     if (tempKey === 'Ta') {
         if (props.Hourly) {
             const hourlyTa = (props.Hourly[hourStr] && props.Hourly[hourStr].Ta !== undefined && props.Hourly[hourStr].Ta !== null)
@@ -732,7 +739,9 @@ function getFeatureTempValue(props, tempKey, hourStr) {
 
 function getRankingParameterValue(props, parameter, hourStr) {
     if (parameter.category === 'temperature') {
-        return getFeatureTempValue(props, parameter.key, hourStr);
+        return parameter.key === 'Tavg'
+            ? getDailyAverageTemperature(props)
+            : getFeatureTempValue(props, parameter.key, hourStr);
     }
     if (parameter.key === 'Precip_24h') {
         return props.Precip_24h == null ? null : Number(props.Precip_24h);
@@ -754,7 +763,7 @@ function getRankingParameterValue(props, parameter, hourStr) {
 }
 
 function clearMapData() {
-    [etykietyTa, etykietyTmin, etykietyTmax, etykietyTminHour, etykietyTmaxHour, etykietyTg, etykietyOpady24h, etykietyOpady10min, etykietyWindAvg, etykietyWindMax, etykietyElevation, etykietyStationName].forEach(g => { try { g.clearLayers(); } catch (e){} });
+    [etykietyTa, etykietyTavg, etykietyTmin, etykietyTmax, etykietyTminHour, etykietyTmaxHour, etykietyTg, etykietyOpady24h, etykietyOpady10min, etykietyWindAvg, etykietyWindMax, etykietyElevation, etykietyStationName].forEach(g => { try { g.clearLayers(); } catch (e){} });
 }
 
 let layersControl = null;
@@ -853,7 +862,7 @@ function renderDataForHour(hourStr) {
     updateRankingsPanel(hourStr);
     if (!globalGeoJsonData) return;
 
-    let extremes = { Ta: { min: Infinity, max: -Infinity }, Tmin: { min: Infinity, max: -Infinity }, Tmax: { min: Infinity, max: -Infinity }, Tmin_hour: { min: Infinity, max: -Infinity }, Tmax_hour: { min: Infinity, max: -Infinity }, Tg: { min: Infinity, max: -Infinity }, Wind_avg: { min: Infinity, max: -Infinity }, Wind_max: { min: Infinity, max: -Infinity }, Precip_24h: { max: -Infinity }, Precip_10min: { max: -Infinity } };
+    let extremes = { Ta: { min: Infinity, max: -Infinity }, Tavg: { min: Infinity, max: -Infinity }, Tmin: { min: Infinity, max: -Infinity }, Tmax: { min: Infinity, max: -Infinity }, Tmin_hour: { min: Infinity, max: -Infinity }, Tmax_hour: { min: Infinity, max: -Infinity }, Tg: { min: Infinity, max: -Infinity }, Wind_avg: { min: Infinity, max: -Infinity }, Wind_max: { min: Infinity, max: -Infinity }, Precip_24h: { max: -Infinity }, Precip_10min: { max: -Infinity } };
 
     globalGeoJsonData.features.forEach(f => {
         const p = f.properties;
@@ -875,6 +884,7 @@ function renderDataForHour(hourStr) {
             };
 
             updateExtreme(extremes.Ta, hourlyTa);
+            updateExtreme(extremes.Tavg, getDailyAverageTemperature(p));
             updateExtreme(extremes.Tmin, p.Tmin);
             updateExtreme(extremes.Tmax, p.Tmax);
             updateExtreme(extremes.Tmin_hour, p.Tmin_hour);
@@ -902,7 +912,8 @@ function renderDataForHour(hourStr) {
                 ? (props.Hourly[hourStr] && props.Hourly[hourStr].Precip !== undefined && props.Hourly[hourStr].Precip !== null ? props.Hourly[hourStr].Precip : null)
                 : (props.Precip_10min !== undefined ? props.Precip_10min : null);
 
-            const fTa = formatValue(hourlyTa, 1), 
+            const fTa = formatValue(hourlyTa, 1),
+                  fTavg = formatValue(getDailyAverageTemperature(props), 1),
                   fTmin = formatValue(props.Tmin, 1), 
                   fTmax = formatValue(props.Tmax, 1), 
                   fTminHour = formatValue(props.Tmin_hour, 1), 
@@ -918,6 +929,7 @@ function renderDataForHour(hourStr) {
             let popupContent = `<h3>${props.Station_name || 'Stacja pomiarowa'}</h3><hr><p><strong>ID:</strong> ${props.Station_id}</p><p><strong>Status:</strong> __STATION_STATUS__</p>`;
             popupContent += formatStationPopupValue('Wysokość', fElevation, ' m n.p.m.');
             popupContent += formatStationPopupValue('Temperatura aktualna', fTa, '°C');
+            popupContent += formatStationPopupValue('Temperatura średnia dobowa (Tavg)', fTavg, '°C');
             popupContent += formatStationPopupValue(`Opad godzinowy (${hourStr}:00)`, fPrecip10min, ' mm');
             popupContent += formatStationPopupValue('Tmin godzinowe', fTminHour, '°C');
             popupContent += formatStationPopupValue('Tmax godzinowe', fTmaxHour, '°C');
@@ -948,6 +960,7 @@ function renderDataForHour(hourStr) {
             } else {
                 addDataToParamGroup(null, '', 'temp-aktualna', 'etykieta-gora', latlng, popupContent, feature, etykietyTa, false, '', 'Ta', true);
             }
+            addDataToParamGroup(fTavg, '°C', 'temp-tavg', 'etykieta-gora', latlng, popupContent, feature, etykietyTavg, false, getEx(fTavg, 'Tavg'), 'Tavg');
             addDataToParamGroup(props.Tmin, '°C', 'temp-min', 'etykieta-dol', latlng, popupContent, feature, etykietyTmin, false, getEx(props.Tmin, 'Tmin'), 'Tmin');
             addDataToParamGroup(props.Tmin_hour, '°C', 'temp-min-hour', 'etykieta-dol', latlng, popupContent, feature, etykietyTminHour, false, getEx(props.Tmin_hour, 'Tmin_hour'), 'Tmin_hour');
             addDataToParamGroup(props.Tmax, '°C', 'temp-max', 'etykieta-gora', latlng, popupContent, feature, etykietyTmax, false, getEx(props.Tmax, 'Tmax'), 'Tmax');
@@ -967,7 +980,7 @@ function renderDataForHour(hourStr) {
     });
 
     const overlayMaps = {
-        "Nazwa stacji (Station_name)": etykietyStationName, "Wysokość (Elevation)": etykietyElevation, "Temperatura aktualna (Ta)": etykietyTa, "Temperatura minimalna (Tmin)": etykietyTmin, "Temperatura maksymalna (Tmax)": etykietyTmax, "Temperatura min. godzinowa (Tmin_hour)": etykietyTminHour, "Temperatura max. godzinowa (Tmax_hour)": etykietyTmaxHour, "Temperatura przy gruncie (Tg)": etykietyTg, "Suma opadów (Precip_24h)": etykietyOpady24h, "Opad wybranej godziny (Precip_hour)": etykietyOpady10min, "Średnia prędkość wiatru (Wind_avg)": etykietyWindAvg, "Maksymalny poryw wiatru (Wind_max)": etykietyWindMax };
+        "Nazwa stacji (Station_name)": etykietyStationName, "Wysokość (Elevation)": etykietyElevation, "Temperatura aktualna (Ta)": etykietyTa, "Temperatura średnia dobowa (Tavg)": etykietyTavg, "Temperatura minimalna (Tmin)": etykietyTmin, "Temperatura maksymalna (Tmax)": etykietyTmax, "Temperatura min. godzinowa (Tmin_hour)": etykietyTminHour, "Temperatura max. godzinowa (Tmax_hour)": etykietyTmaxHour, "Temperatura przy gruncie (Tg)": etykietyTg, "Suma opadów (Precip_24h)": etykietyOpady24h, "Opad wybranej godziny (Precip_hour)": etykietyOpady10min, "Średnia prędkość wiatru (Wind_avg)": etykietyWindAvg, "Maksymalny poryw wiatru (Wind_max)": etykietyWindMax };
 
     if (!layersControl) {
         buildUnifiedLayerControl();
@@ -1110,6 +1123,32 @@ function getStationChartData(properties, parameter, rangeData = null) {
     return { points, slots, dailyPrecipitation };
 }
 
+function getSynopticPeriodPoints(points, slots) {
+    const boundaries = slots.filter((slot, index) =>
+        index > 0 && index < slots.length - 1 && slot.utc.endsWith('T18:00:00Z')
+    );
+    let periodStartIndex = slots.findIndex(slot => slot.utc.endsWith('T18:00:00Z'));
+    return boundaries.map(boundary => {
+        const periodPoints = points.filter(point =>
+            (periodStartIndex === 0 ? point.hour >= periodStartIndex : point.hour > periodStartIndex) &&
+            point.hour <= boundary.index
+        );
+        periodStartIndex = boundary.index;
+        return periodPoints;
+    });
+}
+
+function getDailyAverageTemperature(properties, dateStr = meteorologicalDate) {
+    const slots = getStationChartTimeSlots(dateStr);
+    const chartData = getStationChartData(properties, { hourlyKey: 'Ta' }, { startDate: dateStr, slots });
+    const periodIndex = slots
+        .filter((slot, index) => index > 0 && index < slots.length - 1 && slot.utc.endsWith('T18:00:00Z'))
+        .findIndex(slot => slot.utc.slice(0, 10) === dateStr);
+    const points = getSynopticPeriodPoints(chartData.points, slots)[periodIndex];
+    if (!points?.length) return null;
+    return getRoundedNumericValue(points.reduce((sum, point) => sum + point.value, 0) / points.length);
+}
+
 function getStationChartRange(groupSeries, startAtZero, plotHeight) {
     const values = groupSeries.flatMap(item => item.chartData.points.map(point => point.value));
     if (!values.length || values.some(value => !Number.isFinite(value))) return null;
@@ -1174,19 +1213,10 @@ function renderStationChart(series, windSummarySeries = series) {
         endIndex: slot.index,
         date: new Date(Date.parse(slot.utc) - 86400000).toISOString().slice(0, 10)
     }));
-    const getSynopticPeriodPoints = points => {
-        let periodStartIndex = slots.findIndex(slot => slot.utc.endsWith('T18:00:00Z'));
-        return synopticSlots.map(boundary => {
-            const periodPoints = points.filter(point =>
-                (periodStartIndex === 0 ? point.hour >= periodStartIndex : point.hour > periodStartIndex) &&
-                point.hour <= boundary.index
-            );
-            periodStartIndex = boundary.index;
-            return periodPoints;
-        });
-    };
     const temperatureSeries = series.find(item => item.parameter.key === 'Ta');
-    const temperaturePeriods = temperatureSeries ? getSynopticPeriodPoints(temperatureSeries.chartData.points) : [];
+    const temperaturePeriods = temperatureSeries
+        ? getSynopticPeriodPoints(temperatureSeries.chartData.points, slots)
+        : [];
     const temperatureExtremaByHour = new Map();
     const temperatureTableExtremaByHour = new Map();
     temperaturePeriods.forEach(periodPoints => {
@@ -1209,7 +1239,7 @@ function renderStationChart(series, windSummarySeries = series) {
     series.forEach(({ parameter, chartData }) => {
         if (parameter.unit !== 'km/h' && parameter.unit !== 'mm') return;
         const periods = parameter.unit === 'km/h'
-            ? getSynopticPeriodPoints(chartData.points)
+            ? getSynopticPeriodPoints(chartData.points, slots)
             : hydrologicalPeriods.map(period => chartData.points.filter(point =>
                 (period.startIndex === 0 ? point.hour >= period.startIndex : point.hour > period.startIndex) &&
                 point.hour <= period.endIndex
@@ -1393,8 +1423,8 @@ function renderStationChart(series, windSummarySeries = series) {
         const windSummaries = group.unit === 'km/h' ? (() => {
             const averageSeries = windSummarySeries.find(item => item.parameter.key === 'Wind_avg');
             const gustSeries = windSummarySeries.find(item => item.parameter.key === 'Wind_max');
-            const averagePeriods = getSynopticPeriodPoints(averageSeries?.chartData.points || []);
-            const gustPeriods = getSynopticPeriodPoints(gustSeries?.chartData.points || []);
+            const averagePeriods = getSynopticPeriodPoints(averageSeries?.chartData.points || [], slots);
+            const gustPeriods = getSynopticPeriodPoints(gustSeries?.chartData.points || [], slots);
             return synopticSlots.map((boundary, index) => {
                 const previousIndex = index === 0 ? slots[0].index : synopticSlots[index - 1].index;
                 const x = xForHour((previousIndex + boundary.index) / 2);
@@ -1700,7 +1730,7 @@ function restoreStationPopupAfterDateLoad() {
     if (!stationId) return;
 
     const markerGroups = [
-        etykietyTa, etykietyTmin, etykietyTmax, etykietyTminHour, etykietyTmaxHour,
+        etykietyTa, etykietyTavg, etykietyTmin, etykietyTmax, etykietyTminHour, etykietyTmaxHour,
         etykietyTg, etykietyOpady24h, etykietyOpady10min, etykietyWindAvg,
         etykietyWindMax, etykietyElevation, etykietyStationName
     ];
@@ -1751,7 +1781,7 @@ function buildRankingsControl() {
             const valueHeader = name === 'temperature'
                 ? `<div class="ranking-parameter-header">
                     <select class="ranking-parameter-select" data-ranking-parameter aria-label="Parametr zestawienia">
-                        ${rankingParameterDefinitions.map(parameter => `<option value="${parameter.key}">${parameter.shortName}</option>`).join('')}
+                        ${rankingParameterDefinitions.map(parameter => `<option value="${parameter.key}" title="${escapeHtml(parameter.label || parameter.shortName)}">${parameter.shortName}</option>`).join('')}
                     </select>
                     <button type="button" data-ranking-column="value" aria-label="Sortuj według parametru"></button>
                 </div>`
@@ -2194,6 +2224,7 @@ function buildUnifiedLayerControl() {
         "Nazwa stacji (Station_name)": etykietyStationName,
         "Wysokość (Elevation)": etykietyElevation,
         "Temperatura aktualna (Ta)": etykietyTa,
+        "Temperatura średnia dobowa (Tavg)": etykietyTavg,
         "Temperatura minimalna (Tmin)": etykietyTmin,
         "Temperatura maksymalna (Tmax)": etykietyTmax,
         "Temperatura min. godzinowa (Tmin_hour)": etykietyTminHour,
@@ -2279,7 +2310,7 @@ function buildUnifiedLayerControl() {
                 <div class="panel-header">
                     <div class="panel-title">Legenda:</div>
                 </div>
-                <div class="map-legend-container" style="width:auto; max-width:none; min-width:0; padding:8px 0 0 0; margin:0; background:transparent; box-shadow:none; border-radius:0;">
+                <div class="map-legend-container" style="width:auto; max-width:none; min-width:0; padding:3px 0 0 0; margin:0; background:transparent; box-shadow:none; border-radius:0;">
                     <div style="display:flex; align-items:flex-start; gap:2px; padding-bottom: 12px; margin-bottom: 0;">
                         <div class="legend-temperature-column" style="flex:1; min-width:0; position:relative;">
                             <div class="legend-subtitle legend-vertical-title">Temperatura [°C]:</div>
