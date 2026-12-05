@@ -268,6 +268,27 @@ test('a station without observations yet stays green before the meteorological d
     }
 });
 
+test('a station with stale observations is missing before the meteorological day is complete', () => {
+    const stale = station('stale', '2026-11-22');
+    for (const hourly of [stale.previous.Hourly, stale.current.Hourly, stale.next.Hourly]) {
+        for (const values of Object.values(hourly)) delete values.Ta;
+    }
+    const end = Date.parse(slotsContext.getMeteorologicalHourlySlots('2026-11-22')[24].utc);
+    const days = {};
+    for (let offset = 0; offset <= 30; offset++) {
+        const day = new Date(end - offset * 86400000).toISOString().slice(0, 10);
+        days[day] = {
+            stations: {
+                stale: offset === 3 ? [(end - offset * 86400000) / 1000, (end - offset * 86400000) / 1000] : null
+            }
+        };
+    }
+    const markers = renderMarkers([stale], '2026-11-22', '03', '2026-11-22', {
+        index: { days, parameters: { stale: { Ta: (end - 3 * 86400000) / 1000 } } }
+    });
+    assert.equal(markers['stale:etykietyTa'], '#e74c3c');
+});
+
 test('a later wind observation does not extend the Ta completeness cutoff', () => {
     const complete = station('complete');
     const gap = station('gap');

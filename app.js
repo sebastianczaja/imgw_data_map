@@ -387,6 +387,20 @@ function getStationActivity(feature) {
     return complete ? 'inactive' : 'unknown';
 }
 
+function hasRecentStationObservation(feature, end) {
+    const stationId = String(feature?.properties?.Station_id);
+    const endTimestamp = end / 1000;
+    const cutoff = endTimestamp - 24 * 60 * 60;
+    let day = new Date(end - 2 * 86400000).toISOString().slice(0, 10);
+    const lastDay = new Date(end + 86400000).toISOString().slice(0, 10);
+    while (day <= lastDay) {
+        const observed = stationActivityIndex?.days?.[day]?.stations?.[stationId];
+        if (observed && observed[1] >= cutoff && observed[0] <= endTimestamp) return true;
+        day = new Date(Date.parse(`${day}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+    }
+    return false;
+}
+
 function getParameterCapability(feature, parameterKey) {
     const properties = feature?.properties;
     const hourlyKey = ['Tmin_hour', 'Tmax_hour'].includes(parameterKey) ? 'Ta' : parameterKey;
@@ -435,7 +449,10 @@ function getMarkerStatus(feature, parameterKey) {
     if (completenessParameter) {
         if (!hasAnyMeteorologicalHourlyData(feature, completenessParameter)) {
             if (['Ta', 'Tmin_hour', 'Tmax_hour'].includes(parameterKey) && !dayFinished) {
-                return activity === 'active' ? 'active' : 'incomplete';
+                if (activity !== 'active') return 'incomplete';
+                return hasRecentStationObservation(feature, getKnownMeteorologicalDayEnd())
+                    ? 'active'
+                    : 'missing';
             }
             const boundaryArchive = completenessParameter === 'Precip'
                 ? nextDayStations
