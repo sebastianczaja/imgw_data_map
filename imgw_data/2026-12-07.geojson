@@ -3969,7 +3969,8 @@
                         "Precip": 0.0
                     }
                 },
-                "Number_of_precip_measurements": 20
+                "Number_of_precip_measurements": 24,
+                "Precip_24h": 1.3
             }
         },
         {
@@ -57734,11 +57735,19 @@
                     },
                     "22": {
                         "Precip": 0.0,
-                        "Wind_max": 5.5
+                        "Wind_max": 5.5,
+                        "Ta": -2.3,
+                        "Wind_avg": 2.0
                     },
-                    "23": {}
+                    "23": {
+                        "Ta": -2.4,
+                        "Precip": 0.0,
+                        "Wind_avg": 2.3,
+                        "Wind_max": 4.2
+                    }
                 },
-                "Number_of_precip_measurements": 15
+                "Number_of_precip_measurements": 24,
+                "Precip_24h": 0.0
             }
         },
         {
