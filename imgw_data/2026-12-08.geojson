@@ -46264,13 +46264,23 @@
                         "Precip": 0.0
                     },
                     "18": {},
-                    "19": {},
-                    "20": {},
-                    "21": {},
-                    "22": {},
-                    "23": {}
+                    "19": {
+                        "Precip": 0.0
+                    },
+                    "20": {
+                        "Precip": 0.0
+                    },
+                    "21": {
+                        "Precip": 0.0
+                    },
+                    "22": {
+                        "Precip": 0.0
+                    },
+                    "23": {
+                        "Precip": 0.0
+                    }
                 },
-                "Number_of_precip_measurements": 10
+                "Number_of_precip_measurements": 23
             }
         },
         {
