@@ -4501,7 +4501,8 @@
                     "21": {},
                     "22": {},
                     "23": {}
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -5302,7 +5303,8 @@
                         "Wind_avg": 2.0,
                         "Wind_max": 4.5
                     }
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -11043,7 +11045,8 @@
                     "21": {},
                     "22": {},
                     "23": {}
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -12253,7 +12256,8 @@
                         "Wind_avg": 2.7,
                         "Wind_max": 6.8
                     }
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -21290,7 +21294,8 @@
                     "21": {},
                     "22": {},
                     "23": {}
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -27089,7 +27094,8 @@
                     "21": {},
                     "22": {},
                     "23": {}
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -28138,7 +28144,8 @@
                     "21": {},
                     "22": {},
                     "23": {}
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -31927,7 +31934,8 @@
                     "21": {},
                     "22": {},
                     "23": {}
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -33871,7 +33879,8 @@
                         "Wind_avg": 0.0,
                         "Wind_max": 0.0
                     }
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -37086,7 +37095,8 @@
                         "Wind_avg": 1.8,
                         "Wind_max": 3.4
                     }
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -46717,7 +46727,8 @@
                         "Wind_avg": 0.9,
                         "Wind_max": 1.5
                     }
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -47057,7 +47068,8 @@
                         "Wind_avg": 1.4,
                         "Wind_max": 4.3
                     }
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -48760,7 +48772,8 @@
                     "21": {},
                     "22": {},
                     "23": {}
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -49961,7 +49974,8 @@
                         "Wind_avg": 4.0,
                         "Wind_max": 13.4
                     }
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -61112,7 +61126,8 @@
                     "21": {},
                     "22": {},
                     "23": {}
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -69989,7 +70004,8 @@
                         "Wind_avg": 0.2,
                         "Wind_max": 2.7
                     }
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
@@ -96668,7 +96684,8 @@
                     "21": {},
                     "22": {},
                     "23": {}
-                }
+                },
+                "Number_of_precip_measurements": 0
             }
         },
         {
