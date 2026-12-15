@@ -70557,7 +70557,9 @@
                     "22": {
                         "Precip": 0.0
                     },
-                    "23": {}
+                    "23": {
+                        "Precip": 0.0
+                    }
                 },
                 "Number_of_precip_measurements": 12
             }
