@@ -35612,7 +35612,9 @@
                     "22": {
                         "Precip": 0.6
                     },
-                    "23": {}
+                    "23": {
+                        "Precip": 0.5
+                    }
                 },
                 "Number_of_precip_measurements": 15
             }
