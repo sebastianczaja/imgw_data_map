@@ -35946,7 +35946,8 @@
                         "Precip": 0.5
                     }
                 },
-                "Number_of_precip_measurements": 23
+                "Number_of_precip_measurements": 24,
+                "Precip_24h": 2.2
             }
         },
         {
