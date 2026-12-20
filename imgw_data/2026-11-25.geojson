@@ -13696,7 +13696,7 @@
                 "RH_time": "2026-11-25 14:00:00",
                 "Precip_10min": 0.0,
                 "Precip_10min_time": "2026-11-25 13:50:00",
-                "Number_of_precip_measurements": 23,
+                "Number_of_precip_measurements": 24,
                 "Hourly": {
                     "00": {
                         "Ta": 1.6,
@@ -13753,7 +13753,8 @@
                         "Wind_max": 8.0
                     },
                     "09": {
-                        "Wind_avg": 4.8
+                        "Wind_avg": 4.8,
+                        "Precip": 0.0
                     },
                     "10": {
                         "Ta": 2.4,
@@ -13839,7 +13840,8 @@
                         "Wind_avg": 1.2,
                         "Wind_max": 2.3
                     }
-                }
+                },
+                "Precip_24h": 0.7
             }
         },
         {

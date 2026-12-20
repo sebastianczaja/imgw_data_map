@@ -13763,7 +13763,8 @@
                 "Number_of_precip_measurements": 24,
                 "Hourly": {
                     "00": {
-                        "Wind_avg": 5.6
+                        "Wind_avg": 5.6,
+                        "Precip": 0.0
                     },
                     "01": {
                         "Ta": 5.3,
