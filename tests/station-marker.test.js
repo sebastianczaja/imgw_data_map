@@ -60,6 +60,18 @@ function renderMarkers(stations, date = '2026-11-22', hour = '12', latestDate = 
         Object.fromEntries(['Ta', 'Precip', 'Wind_avg', 'Wind_max', 'Tmin', 'Tmax', 'Tg', 'Precip_24h']
             .map(key => [key, (end - 86400000) / 1000]))
     ]));
+    const index = options.index
+        ? { ...options.index, parameters: options.index.parameters ?? parameters }
+        : { days, parameters };
+    index.days = Object.fromEntries(Object.entries(index.days).map(([day, entry]) => [
+        day,
+        entry.parameters ? entry : {
+            ...entry,
+            parameters: Object.fromEntries(Object.entries(entry.stations ?? {})
+                .filter(([, observation]) => observation)
+                .map(([id]) => [id, 1 | 2 | 4 | 8 | 64 | 128]))
+        }
+    ]));
     const groups = [
         'etykietyTa', 'etykietyTavg', 'etykietyTmin', 'etykietyTmax', 'etykietyTminHour', 'etykietyTmaxHour',
         'etykietyTg', 'etykietyOpady24h', 'etykietyOpady10min', 'etykietyWindAvg',
@@ -71,6 +83,9 @@ function renderMarkers(stations, date = '2026-11-22', hour = '12', latestDate = 
         meteorologicalDate: date,
         Date: TestDate,
         meteorologicalHourlySlots: hourlySlots,
+        precedingMeteorologicalHourlySlots: slotsContext.getMeteorologicalHourlySlots(
+            new Date(Date.parse(`${date}T00:00:00Z`) - 86400000).toISOString().slice(0, 10)
+        ),
         synopticHourlySlots: slotsContext.getSynopticHourlySlots(date),
         precipitationHourlySlots: slotsContext.getHydrologicalHourlySlots(date),
         latestAvailableDate: latestDate,
@@ -78,9 +93,8 @@ function renderMarkers(stations, date = '2026-11-22', hour = '12', latestDate = 
         latestMeteorologicalHourByParameter: null,
         previousDayStations: new Map(stations.map(item => [item.current.Station_id, item.previous])),
         nextDayStations: new Map(stations.map(item => [item.current.Station_id, item.next])),
-        stationActivityIndex: options.index
-            ? { ...options.index, parameters: options.index.parameters ?? parameters }
-            : { days, parameters },
+        stationActivityIndex: index,
+        stationActivityDateRangeCache: null,
         visibleStationStatuses: options.visible ?? { active: true, incomplete: true, missing: true, closed: true },
         layersControl: {},
         rankingsControl: {},
@@ -269,10 +283,94 @@ test('a station without observations yet stays green before the meteorological d
     for (const hourly of [waiting.previous.Hourly, waiting.current.Hourly, waiting.next.Hourly]) {
         for (const values of Object.values(hourly)) delete values.Ta;
     }
+    waiting.previous.Hourly['12'] = { Ta: 1 };
     const markers = renderMarkers([observed, waiting], '2026-11-22', '03');
     for (const group of ['etykietyTa', 'etykietyTminHour', 'etykietyTmaxHour']) {
         assert.equal(markers[`waiting:${group}`], '#2ecc71', group);
     }
+});
+
+test('recent precipitation does not make a station with missing temperature green', () => {
+    const observed = station('observed');
+    const missing = station('missing');
+    for (const sample of [observed, missing]) retainCurrentDayThroughHour(sample, 18);
+    for (const hourly of [missing.previous.Hourly, missing.current.Hourly, missing.next.Hourly]) {
+        for (const values of Object.values(hourly)) delete values.Ta;
+    }
+    missing.current.Hourly['20'] = { Precip: 0 };
+    const markers = renderMarkers([observed, missing], '2026-11-22', '18');
+    for (const group of ['etykietyTa', 'etykietyTminHour', 'etykietyTmaxHour']) {
+        assert.equal(markers[`missing:${group}`], '#e74c3c', group);
+    }
+});
+
+test('30-day parameter history distinguishes missing and inactive temperature from active rain', () => {
+    const recent = station('recent-temperature');
+    const old = station('old-temperature');
+    const unknown = station('unknown-temperature');
+    const reference = station('reference');
+    const samples = [recent, old, unknown, reference];
+    for (const sample of [recent, old, unknown]) {
+        for (const hourly of [sample.previous.Hourly, sample.current.Hourly, sample.next.Hourly]) {
+            for (const values of Object.values(hourly)) delete values.Ta;
+        }
+    }
+    const end = Date.parse('2026-11-23T06:00:00Z');
+    const days = {};
+    for (let offset = 0; offset <= 30; offset++) {
+        const day = new Date(end - offset * 86400000).toISOString().slice(0, 10);
+        days[day] = {
+            stations: Object.fromEntries(samples.map(sample => [
+                sample.current.Station_id, [(end - offset * 86400000) / 1000, (end - offset * 86400000) / 1000]
+            ])),
+            parameters: {
+                'recent-temperature': 2 | (offset === 3 ? 1 : 0),
+                'old-temperature': 2,
+                'unknown-temperature': 2,
+                reference: 1 | 2
+            }
+        };
+        if (offset === 10) delete days[day].stations['unknown-temperature'];
+    }
+    const parameters = Object.fromEntries(samples.map(sample => [
+        sample.current.Station_id, { Ta: (end - 40 * 86400000) / 1000, Precip: (end - 86400000) / 1000 }
+    ]));
+    const markers = renderMarkers(samples, '2026-11-22', '12', '2026-11-22', {
+        index: { days, parameters }
+    });
+    assert.equal(markers['recent-temperature:etykietyTa'], '#e74c3c');
+    assert.equal(markers['old-temperature:etykietyTa'], '#b0b0b0');
+    assert.equal(markers['unknown-temperature:etykietyTa'], '#ffff00');
+    for (const sample of [recent, old, unknown]) {
+        assert.equal(markers[`${sample.current.Station_id}:etykietyOpady10min`], '#2ecc71');
+    }
+});
+
+test('inactive rainfall and wind do not affect active temperature', () => {
+    const sample = station('separate');
+    for (const hourly of [sample.previous.Hourly, sample.current.Hourly, sample.next.Hourly]) {
+        for (const values of Object.values(hourly)) {
+            delete values.Precip;
+            delete values.Wind_avg;
+        }
+    }
+    const end = Date.parse('2026-11-23T06:00:00Z');
+    const days = {};
+    for (let offset = 0; offset <= 30; offset++) {
+        const day = new Date(end - offset * 86400000).toISOString().slice(0, 10);
+        days[day] = {
+            stations: { separate: [(end - offset * 86400000) / 1000, (end - offset * 86400000) / 1000] },
+            parameters: { separate: 1 | 8 | ((1 | 8) << 8) }
+        };
+    }
+    const first = (end - 40 * 86400000) / 1000;
+    const markers = renderMarkers([sample], '2026-11-22', '12', '2026-11-22', {
+        index: { days, parameters: { separate: { Ta: first, Precip: first, Wind_avg: first, Wind_max: first } } }
+    });
+    assert.equal(markers['separate:etykietyTa'], '#2ecc71');
+    assert.equal(markers['separate:etykietyWindMax'], '#2ecc71');
+    assert.equal(markers['separate:etykietyOpady10min'], '#b0b0b0');
+    assert.equal(markers['separate:etykietyWindAvg'], '#b0b0b0');
 });
 
 test('a station with stale observations is missing before the meteorological day is complete', () => {
@@ -487,6 +585,23 @@ test('incomplete history never proves a station has been closed', () => {
     }
     const markers = renderMarkers([sample], '2026-11-22', '12', '2026-11-22', { index: { days: {} } });
     assert.equal(markers['unknown:etykietyTa'], '#ffff00');
+});
+
+test('a verified IMGW daily total is active even when hourly history is unavailable', () => {
+    const observed = station('daily');
+    observed.current.Activity_check_failed = true;
+    observed.current.Precip_24h_imgw = 0;
+    observed.current.Precip_24h = 0;
+    observed.current.Hourly = {};
+    observed.previous.Hourly = {};
+    observed.next.Hourly = {};
+    const markers = renderMarkers([observed], '2026-11-22', '12', '2026-11-23');
+    assert.equal(markers['daily:etykietyOpady24h'], '#2ecc71');
+    assert.equal(markers['daily:etykietyTa'], '#ffff00');
+
+    delete observed.current.Precip_24h_imgw;
+    const incomplete = renderMarkers([observed], '2026-11-22', '12', '2026-11-23');
+    assert.equal(incomplete['daily:etykietyOpady24h'], '#ffff00');
 });
 
 test('parameters never observed in available history are not shown as missing', () => {

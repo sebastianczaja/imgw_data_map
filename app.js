@@ -189,6 +189,7 @@ etykietyTa.addTo(map);
 let globalGeoJsonData = null;
 let meteorologicalDate = '';
 let meteorologicalHourlySlots = [];
+let precedingMeteorologicalHourlySlots = [];
 let synopticHourlySlots = [];
 let precipitationHourlySlots = [];
 let previousDayStations = new Map();
@@ -200,6 +201,7 @@ let dateLoadRequest = 0;
 let availableDates = [];
 let stationActivityIndex = null;
 let stationActivityRequest = null;
+let stationActivityDateRangeCache = null;
 let openStationPopupId = null;
 let stationPopupToRestore = null;
 let openStationChartsStationId = null;
@@ -369,38 +371,55 @@ function hasDailyExtremaDeadlinePassed(selectedDate, now = new Date()) {
     return Number(parts.hour) >= 22;
 }
 
-function getStationActivity(feature) {
+function getStationActivity(feature, parameterKey = '') {
     if (!stationActivityIndex?.days || !meteorologicalDate) return 'unknown';
     const end = getKnownMeteorologicalDayEnd();
     const start = end - 30 * 86400000;
+    if (stationActivityDateRangeCache?.end !== end) {
+        const formatter = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit'
+        });
+        const localDate = timestamp => {
+            const parts = Object.fromEntries(formatter.formatToParts(new Date(timestamp))
+                .filter(part => part.type !== 'literal').map(part => [part.type, part.value]));
+            return Date.parse(`${parts.year}-${parts.month}-${parts.day}T00:00:00Z`);
+        };
+        stationActivityDateRangeCache = { end, firstDay: localDate(start), lastDay: localDate(end) };
+    }
+    const hourlyKey = ['Tavg', 'Tmin_hour', 'Tmax_hour'].includes(parameterKey) ? 'Ta' : parameterKey;
+    const parameterBits = { Ta: 1, Precip: 2, Wind_avg: 4, Wind_max: 8, Tg: 64, Precip_24h: 2 | 128 };
+    const bit = parameterBits[hourlyKey] || 0;
     const stationId = String(feature?.properties?.Station_id);
     let complete = true;
-    for (let timestamp = start; timestamp <= end; timestamp += 86400000) {
+    for (let timestamp = stationActivityDateRangeCache.firstDay; timestamp <= stationActivityDateRangeCache.lastDay; timestamp += 86400000) {
         const day = new Date(timestamp).toISOString().slice(0, 10);
-        const stations = stationActivityIndex.days[day]?.stations;
+        const entry = stationActivityIndex.days[day];
+        const stations = entry?.stations;
+        if (bit) {
+            const mask = entry?.parameters?.[stationId];
+            const boundary = timestamp + 6 * 3600000;
+            if (Number.isInteger(mask) &&
+                ((start <= boundary && (mask & bit)) || (end > boundary && (mask & (bit << 8))))) return 'active';
+            if (!entry?.parameters) complete = false;
+        }
         if (!stations || !Object.hasOwn(stations, stationId)) {
             complete = false;
             continue;
         }
         const observed = stations[stationId];
-        if (observed && observed[0] * 1000 <= end && observed[1] * 1000 >= start) return 'active';
+        if (!bit && observed && observed[0] * 1000 <= end && observed[1] * 1000 >= start) return 'active';
         if (observed && observed.length > 2) complete = false;
     }
     return complete ? 'inactive' : 'unknown';
 }
 
-function hasRecentStationObservation(feature, end) {
-    const stationId = String(feature?.properties?.Station_id);
-    const endTimestamp = end / 1000;
-    const cutoff = endTimestamp - 24 * 60 * 60;
-    let day = new Date(end - 2 * 86400000).toISOString().slice(0, 10);
-    const lastDay = new Date(end + 86400000).toISOString().slice(0, 10);
-    while (day <= lastDay) {
-        const observed = stationActivityIndex?.days?.[day]?.stations?.[stationId];
-        if (observed && observed[1] >= cutoff && observed[0] <= endTimestamp) return true;
-        day = new Date(Date.parse(`${day}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
-    }
-    return false;
+function hasRecentParameterObservation(feature, parameterKey, end) {
+    const cutoff = end - 24 * 60 * 60 * 1000;
+    return [...precedingMeteorologicalHourlySlots, ...meteorologicalHourlySlots].some(slot => {
+        const timestamp = Date.parse(slot.utc);
+        return timestamp >= cutoff && timestamp <= end
+            && hasMeteorologicalHourlyValue(feature, slot, parameterKey);
+    });
 }
 
 function getParameterCapability(feature, parameterKey) {
@@ -426,13 +445,16 @@ function getMarkerStatus(feature, parameterKey) {
         return hasDailyExtremaDeadlinePassed(meteorologicalDate) ? 'missing' : 'unsupported';
     }
     if (parameterKey && getParameterCapability(feature, parameterKey) === false) return 'unsupported';
-    const activity = getStationActivity(feature);
+    const activity = getStationActivity(feature, parameterKey);
     if (activity === 'inactive' || (activity === 'unknown' && feature?.properties?.Status === 'CLOSED')) return 'closed';
     const effectiveParameter = parameterKey || ['Ta', 'Precip', 'Wind_avg', 'Wind_max']
         .find(key => getParameterCapability(feature, key) === true);
     if (!effectiveParameter) return activity === 'active' ? 'active' : 'incomplete';
     const capability = getParameterCapability(feature, effectiveParameter);
     if (capability === false) return 'unsupported';
+    if (parameterKey === 'Precip_24h'
+        && getRoundedNumericValue(feature?.properties?.Precip_24h_imgw) !== null
+        && getRoundedNumericValue(feature?.properties?.Precip_24h) !== null) return 'active';
     if (feature?.properties?.Activity_check_failed) return 'incomplete';
     const completenessParameter = ['Ta', 'Tavg', 'Tmin_hour', 'Tmax_hour'].includes(effectiveParameter)
         ? 'Ta'
@@ -452,7 +474,7 @@ function getMarkerStatus(feature, parameterKey) {
         if (!hasAnyMeteorologicalHourlyData(feature, completenessParameter)) {
             if (['Ta', 'Tmin_hour', 'Tmax_hour'].includes(parameterKey) && !dayFinished) {
                 if (activity !== 'active') return 'incomplete';
-                return hasRecentStationObservation(feature, getKnownMeteorologicalDayEnd())
+                return hasRecentParameterObservation(feature, 'Ta', getKnownMeteorologicalDayEnd())
                     ? 'active'
                     : 'missing';
             }
@@ -801,6 +823,8 @@ function processData(data, selectedHour, dateStr, previousData, nextData) {
     globalGeoJsonData = data;
     meteorologicalDate = dateStr;
     meteorologicalHourlySlots = getMeteorologicalHourlySlots(dateStr);
+    const previousDate = new Date(Date.parse(`${dateStr}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
+    precedingMeteorologicalHourlySlots = getMeteorologicalHourlySlots(previousDate);
     synopticHourlySlots = getSynopticHourlySlots(dateStr);
     precipitationHourlySlots = getHydrologicalHourlySlots(dateStr);
     previousDayStations = new Map(

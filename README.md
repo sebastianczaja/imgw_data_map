@@ -61,10 +61,14 @@ Stacje nieczynne i stacje z całodobowym brakiem danych są widoczne jako same
 kropki, bez etykiet. Brak wartości godzinowej dla wybranej godziny również
 ukrywa etykietę. Dla Ta oraz godzinowych ekstremów temperatury żółty status
 oznacza wykrytą lukę w danych; brak pomiarów z jeszcze niezakończonej doby sam
-w sobie nie powoduje żółtego statusu.
+w sobie nie powoduje żółtego statusu. Oczekująca na nowe dane stacja jest zielona
+tylko wtedy, gdy temperatura była dostępna w ostatnich 24 godzinach; sam pomiar
+opadu lub wiatru nie potwierdza dostępności temperatury.
 Niezakończona lub jeszcze niepobrana doba nie jest uznawana za całodobowy brak.
-Aktywność jest oceniana dla 30 dni do końca wybranego okna danych. Przy
-niepełnym archiwum odpowiednie statusy nie są potwierdzone;
+Aktywność każdego parametru jest oceniana osobno dla 30 dni do końca wybranego
+okna danych: np. działający opad nie zapobiega szaremu oznaczeniu temperatury,
+jeśli jej brak przez ten okres. Nazwa i wysokość zachowują ogólny status stacji.
+Przy niepełnym archiwum odpowiednie statusy nie są potwierdzone;
 ostrzeżenie pojawia się w panelu.
 
 W danej warstwie nie są oznaczane jako brakujące stacje, dla których nie
@@ -109,7 +113,8 @@ zapisaną osobno jako `Precip_24h_imgw` w pliku z datą początku doby.
 Nie oznacza ona dostępności pomiarów godzinowych. Bez tej
 wartości i bez dostępnych pomiarów godzinowych wykorzystują sumę archiwalną
 tylko wtedy, gdy potwierdzono 24 pomiary; w przeciwnym razie pokazują brak
-danych. Samo wyświetlanie nie
+danych. Potwierdzona suma dobowa IMGW ma zielony znacznik w warstwie opadów
+dobowych, nawet jeśli pomiary godzinowe są niekompletne. Samo wyświetlanie nie
 nadpisuje plików archiwum; ostatnie sześć tygodni aktualizuje skrypt backfill.
 Dłuższe wykresy można przewijać
 poziomo, aby zachować czytelność godzin.
