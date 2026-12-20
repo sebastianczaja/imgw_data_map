@@ -2,6 +2,9 @@ import asyncio
 from datetime import date, datetime, timedelta, timezone
 import io
 import json
+import os
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import AsyncMock, patch
 from zoneinfo import ZoneInfo
@@ -12,6 +15,58 @@ from hourly_utc import merge_utc_readings
 
 
 class MeteorologicalDayTests(unittest.TestCase):
+    def test_updater_preserves_prior_hours_and_uses_new_measurements(self):
+        station = {"Station_id": "123", "Station_name": "Test", "Status": "ACTIVE",
+                   "Elevation": None, "coordinates": [20, 52]}
+        earlier = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [20, 52]},
+                   "properties": {"Station_id": "123", "Status": "ACTIVE",
+                                  "Hourly": {"01": {"Ta": 2, "Precip": 0},
+                                             "02": {"Ta": 3}}}}
+        later = {"type": "Feature", "geometry": {"type": "Point", "coordinates": [20, 52]},
+                 "properties": {"Station_id": "123", "Status": "ACTIVE",
+                                "Hourly": {"02": {"Ta": 4}, "03": {"Ta": 5}}}}
+        now = datetime(2026, 12, 20, 12, tzinfo=ZoneInfo("Europe/Warsaw"))
+        with tempfile.TemporaryDirectory() as directory:
+            original_dir = os.getcwd()
+            try:
+                os.chdir(directory)
+                metadata = [{"code": "123", "altitude": 100}]
+                imgw_stations = [{"kod_stacji": "123"}]
+                locations = {"stations": []}
+                fetch = AsyncMock(side_effect=[metadata, imgw_stations, locations] * 2)
+                process = AsyncMock(side_effect=[earlier, later])
+                with patch.object(imgw_data, "stations_map", {"123": station}), \
+                        patch.object(imgw_data, "now_local", now), \
+                        patch.object(imgw_data, "year", 2026), \
+                        patch.object(imgw_data, "month", 12), \
+                        patch.object(imgw_data, "day", 20), \
+                        patch.object(imgw_data, "fetch_json", fetch), \
+                        patch.object(imgw_data, "process_station", process), \
+                        patch.object(imgw_data, "get_przymrozki_data_grouped_by_name", AsyncMock(return_value={})):
+                    asyncio.run(imgw_data.main())
+                    asyncio.run(imgw_data.main())
+                current = json.loads(Path("imgw_data.geojson").read_text(encoding="utf-8"))
+                dated = json.loads(Path("imgw_data/2026-12-20.geojson").read_text(encoding="utf-8"))
+            finally:
+                os.chdir(original_dir)
+        expected = {"01": {"Ta": 2, "Precip": 0}, "02": {"Ta": 4}, "03": {"Ta": 5}}
+        self.assertEqual(current["features"][0]["properties"]["Hourly"], expected)
+        self.assertEqual(dated, current)
+
+    def test_retains_prior_utc_readings_without_overwriting_new_values(self):
+        document = {"features": [{"properties": {"Station_id": "1", "Hourly": {
+            "02": {"UTC": {"2026-10-25T01:00:00Z": {"Ta": 4}}}
+        }}}]}
+        previous = {"1": {"02": {"UTC": {
+            "2026-10-25T00:00:00Z": {"Ta": 0},
+            "2026-10-25T01:00:00Z": {"Ta": 3, "Precip": 0}
+        }}}}
+        imgw_data.add_missing_hourly_readings(document, previous)
+        self.assertEqual(document["features"][0]["properties"]["Hourly"]["02"]["UTC"], {
+            "2026-10-25T00:00:00Z": {"Ta": 0},
+            "2026-10-25T01:00:00Z": {"Ta": 4, "Precip": 0}
+        })
+
     def test_current_profile_fallback_preserves_current_measurements(self):
         data = {
             "temperatura_powietrza": "5.4",

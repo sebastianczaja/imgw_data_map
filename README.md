@@ -34,6 +34,10 @@ taka, jaką podaje serwis Przymrozki.
 
 ### Kompletność danych godzinowych
 
+Przy kolejnych aktualizacjach bieżącego dnia wcześniej zapisane pomiary godzinowe
+są zachowywane, jeśli IMGW nie zwróci ich ponownie; nowe wartości mają pierwszeństwo.
+Nie odtwarza to pomiarów, które nie zostały wcześniej zapisane.
+
 Okna godzinowe zależą od rodzaju pomiaru. Temperatura (Ta, Tmin_hour,
 Tmax_hour) i wiatr korzystają z doby synoptycznej: od 18:00 UTC dnia
 poprzedniego do 18:00 UTC daty archiwum (19:00–19:00 zimą, 20:00–20:00

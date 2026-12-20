@@ -729,12 +729,14 @@ async def process_station(
 
 async def process_missing_station(
     session, station_info, przymrozki_data, previous_date, previous_day_readings,
-    previous_day_precipitation, precipitation_window=None
+    previous_day_precipitation, precipitation_window=None, allow_fallback=True
 ):
     temperature_url = f"{temperature_url_base}{station_info.get('Station_id')}&hoursInterval={hours_interval}"
     try:
         temperature_data = await fetch_json(session, temperature_url)
     except RuntimeError as error:
+        if not allow_fallback:
+            raise
         print(f"Historia brakującej stacji {station_info.get('Station_id')} niedostępna: {error}")
         temperature_data = {"temperature": [], "precip": [], "wind": {}}
     if not isinstance(temperature_data, dict) or not any(
@@ -821,7 +823,7 @@ async def check_closed_station(
     try:
         return await process_missing_station(
             session, station_info, przymrozki_data, previous_date, previous_day_readings,
-            previous_day_precipitation, precipitation_window
+            previous_day_precipitation, precipitation_window, allow_fallback=False
         )
     except (RuntimeError, ValueError) as error:
         print(f"Nie udało się sprawdzić zamkniętej stacji {station_info['Station_id']}: {error}")
@@ -941,6 +943,12 @@ async def main():
         latest_path = "imgw_data.geojson"
 
         payload = {"type": "FeatureCollection", "features": features}
+        previous_hourly_readings = {
+            station_id: feature.get("properties", {}).get("Hourly")
+            for station_id, feature in previous_features.items()
+            if isinstance(feature.get("properties", {}).get("Hourly"), dict)
+        }
+        add_missing_hourly_readings(payload, previous_hourly_readings)
 
         with open(dated_path, "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False, indent=4)
