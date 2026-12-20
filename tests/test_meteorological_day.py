@@ -15,6 +15,38 @@ from hourly_utc import merge_utc_readings
 
 
 class MeteorologicalDayTests(unittest.TestCase):
+    def test_history_interval_uses_supported_imgw_windows(self):
+        now = datetime(2026, 12, 20, 21, tzinfo=timezone.utc)
+        self.assertEqual(backfill_recent_data.select_history_interval(date(2026, 12, 20), now), 73)
+        self.assertEqual(backfill_recent_data.select_history_interval(date(2026, 12, 18), now), 169)
+        self.assertIsNone(backfill_recent_data.select_history_interval(date(2026, 10, 1), now))
+
+    def test_backfill_clears_failed_activity_check_only_after_real_readings(self):
+        document = {"features": [
+            {"properties": {"Station_id": "1", "Status": "ACTIVE", "Activity_check_failed": True, "Hourly": {"13": {}}}},
+            {"properties": {"Station_id": "2", "Status": "ACTIVE", "Activity_check_failed": True, "Hourly": {"13": {}}}},
+        ]}
+        counts = {}
+        backfill_recent_data.add_missing_readings(
+            document, {"1": {"13": {"Ta": 0}}, "2": {"13": {}}}, counts
+        )
+        self.assertNotIn("Activity_check_failed", document["features"][0]["properties"])
+        self.assertTrue(document["features"][1]["properties"]["Activity_check_failed"])
+        self.assertEqual(document["features"][0]["properties"]["Hourly"]["13"]["Ta"], 0)
+
+    def test_backfill_does_not_treat_subhourly_samples_as_hourly(self):
+        payload = {
+            "temperature": [
+                {"date": "2026-12-20T12:00:00Z", "value": 2},
+                {"date": "2026-12-20T12:50:00Z", "value": 8},
+            ],
+            "precip": [{"date": "2026-12-20T12:10:00Z", "value": 3}],
+        }
+        with patch.object(backfill_recent_data, "urlopen", return_value=io.BytesIO(json.dumps(payload).encode())):
+            _, readings, _, error = backfill_recent_data.fetch_station_history("123", {"2026-12-20"})
+        self.assertIsNone(error)
+        self.assertEqual(readings["2026-12-20"]["13"], {"Ta": 2})
+
     def test_updater_preserves_prior_hours_and_uses_new_measurements(self):
         station = {"Station_id": "123", "Station_name": "Test", "Status": "ACTIVE",
                    "Elevation": None, "coordinates": [20, 52]}
@@ -80,11 +112,15 @@ class MeteorologicalDayTests(unittest.TestCase):
         }
         profile = imgw_data.build_current_profile(data)
         self.assertEqual(profile["temperature"][0]["value"], 5.4)
+        self.assertEqual(profile["temperature"][0]["date"], "2026-12-19T15:30:00+00:00")
         self.assertEqual(profile["precip"], [])
         self.assertEqual(profile["wind"]["velocityObs"][0]["value"], 3.8)
-        self.assertEqual(profile["wind"]["maxVelocity"][0]["value"], 9)
+        self.assertNotIn("maxVelocity", profile["wind"])
         hourly = imgw_data.build_hourly_data(profile, date(2026, 12, 19))
         self.assertNotIn("Precip", hourly["15"])
+        self.assertNotIn("Ta", hourly["16"])
+        profile["temperature"][0]["date"] = "2026-12-19T15:00:00+00:00"
+        self.assertEqual(imgw_data.build_hourly_data(profile, date(2026, 12, 19))["16"]["Ta"], 5.4)
         document = {"features": [{"properties": {"Station_id": "1", "Hourly": hourly}}]}
         imgw_data.add_missing_hourly_readings(
             document, {"1": {"15": {"Precip": 2.4}}}

@@ -43,6 +43,12 @@ def build_current_profile(data):
     """Tworzy minimalny profil z bieżącego rekordu API, gdy endpoint historii nie działa."""
     profile = {"temperature": [], "precip": [], "wind": {}}
 
+    def utc_timestamp(value):
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.isoformat()
+
     def safe_float(value):
         try:
             return float(value)
@@ -54,7 +60,7 @@ def build_current_profile(data):
     if temperature is not None and temperature_time:
         temperature_value = safe_float(temperature)
         if temperature_value is not None:
-            profile["temperature"].append({"value": temperature_value, "date": temperature_time})
+            profile["temperature"].append({"value": temperature_value, "date": utc_timestamp(temperature_time)})
 
     wind = {}
     wind_speed = data.get("wiatr_srednia_predkosc")
@@ -62,14 +68,7 @@ def build_current_profile(data):
     if wind_speed is not None and wind_speed_time:
         wind_speed_value = safe_float(wind_speed)
         if wind_speed_value is not None:
-            wind["velocityObs"] = [{"value": wind_speed_value, "date": wind_speed_time}]
-
-    wind_gust = data.get("wiatr_poryw_10min")
-    wind_gust_time = data.get("wiatr_poryw_10min_data")
-    if wind_gust is not None and wind_gust_time:
-        wind_gust_value = safe_float(wind_gust)
-        if wind_gust_value is not None:
-            wind["maxVelocity"] = [{"value": wind_gust_value, "date": wind_gust_time}]
+            wind["velocityObs"] = [{"value": wind_speed_value, "date": utc_timestamp(wind_speed_time)}]
 
     if wind:
         profile["wind"] = wind
@@ -133,8 +132,8 @@ stations_map = {
     for _, row in stations_df.iterrows()
 }
 
-# Ostatnia zakończona doba hydrologiczna może zaczynać się niemal 48 godzin temu.
-hours_interval = 48
+# IMGW akceptuje zakres 73 godzin, obejmujący ostatnią pełną dobę hydrologiczną.
+hours_interval = 73
 
 async def fetch_przymrozki_json(url):
     try:
@@ -302,7 +301,7 @@ def extract_temperature_data(temperature_data, przymrozki_data, station_name, lo
                 dt_utc = parse_imgw_datetime(t["date"]).astimezone(timezone.utc)
             except Exception:
                 continue
-            if met_start <= dt_utc <= met_end:
+            if met_start <= dt_utc <= met_end and dt_utc.minute == 0 and dt_utc.second == 0 and dt_utc.microsecond == 0:
                 met_temps.append(t)
         if met_temps:
             min_temp_entry = min(met_temps, key=lambda t: t["value"])
@@ -522,7 +521,8 @@ def build_hourly_data(temperature_data, target_date):
                 measured_at = parse_imgw_datetime(reading["date"])
             except (TypeError, ValueError, OverflowError):
                 continue
-            if measured_at.date() == target_date:
+            if (measured_at.date() == target_date and measured_at.minute == 0
+                    and measured_at.second == 0 and measured_at.microsecond == 0):
                 hourly_data[f"{measured_at.hour:02d}"][parameter_key] = reading["value"]
 
     fill_hourly_wind(temperature_data, hourly_data, target_date)

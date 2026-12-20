@@ -14,7 +14,8 @@ from hourly_utc import build_repeated_hour_utc_readings, merge_utc_readings, rep
 
 
 LOCAL_TZ = ZoneInfo("Europe/Warsaw")
-HOURS_INTERVAL = 10000
+HOURS_INTERVAL = 1009
+SUPPORTED_HOURS_INTERVALS = (25, 73, 169, 337, HOURS_INTERVAL)
 DEFAULT_WINDOW_DAYS = 42
 MAX_WORKERS = 10
 TEMPERATURE_URL_BASE = "https://hydro-back.imgw.pl/station/meteo/data?id="
@@ -31,6 +32,12 @@ def synoptic_date(timestamp):
         (utc_timestamp - timedelta(hours=18, microseconds=1)).date()
         + timedelta(days=1)
     ).isoformat()
+
+
+def select_history_interval(first_date, now):
+    first_utc = datetime(first_date.year, first_date.month, first_date.day, tzinfo=timezone.utc)
+    required = math.ceil((now - first_utc).total_seconds() / 3600) + 24
+    return next((hours for hours in SUPPORTED_HOURS_INTERVALS if hours >= required), None)
 
 
 def fetch_station_history(station_id, target_dates, utc_dates=(), hours_interval=HOURS_INTERVAL):
@@ -72,6 +79,8 @@ def fetch_station_history(station_id, target_dates, utc_dates=(), hours_interval
                     )
                     if timestamp.tzinfo is None:
                         raise ValueError("API returned a timezone-naive timestamp")
+                    if timestamp.minute or timestamp.second or timestamp.microsecond:
+                        continue
 
                     local_timestamp = timestamp.astimezone(LOCAL_TZ)
                     date_key = local_timestamp.date().isoformat()
@@ -246,6 +255,15 @@ def add_missing_readings(document, station_readings, counts):
         hourly_readings = station_readings.get(str(properties.get("Station_id")), {})
         if not isinstance(hourly, dict):
             continue
+
+        if properties.get("Activity_check_failed") and any(
+            isinstance(values, dict) and any(
+                values.get(key) is not None for key in ("Ta", "Precip", "Wind_avg", "Wind_max")
+            )
+            for values in hourly_readings.values()
+        ):
+            del properties["Activity_check_failed"]
+            counts["Activity_check_failed"] = counts.get("Activity_check_failed", 0) + 1
 
         for hour_key, parameters in hourly_readings.items():
             hour = hourly.get(hour_key)
@@ -424,13 +442,14 @@ def main():
     readings_by_station = {}
     daily_readings_by_station = {}
     failures = []
-    hours_interval = HOURS_INTERVAL
-    if args.utc_only:
-        first_date = min(date.fromisoformat(date_key) for date_key in utc_dates)
-        first_utc = datetime(first_date.year, first_date.month, first_date.day, tzinfo=timezone.utc)
-        hours_interval = max(24, math.ceil((datetime.now(timezone.utc) - first_utc).total_seconds() / 3600) + 24)
-        if hours_interval > HOURS_INTERVAL:
+    interval_dates = utc_dates if args.utc_only else target_dates
+    first_date = min(date.fromisoformat(date_key) for date_key in interval_dates)
+    hours_interval = select_history_interval(first_date, datetime.now(timezone.utc))
+    if hours_interval is None:
+        if args.utc_only:
             raise ValueError(f"Requested UTC history exceeds the configured {HOURS_INTERVAL}-hour window")
+        hours_interval = HOURS_INTERVAL
+        print(f"Requested range exceeds {HOURS_INTERVAL} hours; older observations may be unavailable.")
     with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
         futures = {
             executor.submit(fetch_station_history, station_id, target_dates, utc_dates, hours_interval): station_id

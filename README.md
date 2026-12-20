@@ -39,6 +39,10 @@ są zachowywane, jeśli IMGW nie zwróci ich ponownie; nowe wartości mają pier
 Nie odtwarza to pomiarów, które nie zostały wcześniej zapisane. W trybie
 awaryjnym 10-minutowy pomiar opadu nie jest zapisywany jako suma godzinowa;
 pozostaje dostępny osobno jako `Precip_10min`.
+Odczyt temperatury spoza pełnej godziny pozostaje odczytem bieżącym i nie jest
+przedstawiany jako pomiar godzinowy; czasy bieżącego API IMGW są w UTC.
+Historia IMGW przyjmuje określone zakresy godzin; aktualizacja używa 73 godzin,
+a backfill dobiera obsługiwany zakres do żądanych dat (maksymalnie 1009 godzin).
 
 Okna godzinowe zależą od rodzaju pomiaru. Temperatura (Ta, Tmin_hour,
 Tmax_hour) i wiatr korzystają z doby synoptycznej: od 18:00 UTC dnia
