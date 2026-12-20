@@ -46,6 +46,9 @@ jobs:
         python -m pip install --upgrade pip
         pip install -r requirements.txt
 
+    - name: Dodanie nowych stacji IMGW
+      run: python add_new_stations.py --no-backup
+
     - name: Uruchomienie skryptu bazy danych IMGW
       run: python imgw_data.py
 

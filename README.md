@@ -13,6 +13,11 @@ korzysta z `main`. Jeśli ktoś zmieni te same pliki podczas działania skryptu,
 publikacja może zakończyć się konfliktem; należy wtedy uruchomić workflow
 ponownie.
 
+Przed pobraniem pomiarów workflow dodaje nowe stacje z mapy IMGW do
+`all_stations.xlsx`, a następnie uwzględnia je w danych dla bieżącego dnia.
+Nie tworzy przy tym kopii zapasowej Excela; ręczne uruchomienie
+`python add_new_stations.py` nadal ją tworzy. Dostępność pomiarów zależy od IMGW.
+
 ### Wysokości stacji
 
 Podczas aktualizacji danych wysokości stacji są pobierane z listy meteorologicznej

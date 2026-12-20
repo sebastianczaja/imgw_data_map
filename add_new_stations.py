@@ -1,3 +1,4 @@
+import argparse
 import requests
 import pandas as pd
 import shutil
@@ -16,7 +17,9 @@ def fetch_imgw_stations():
     response.raise_for_status()
 
     data = response.json()
-    stations = data.get("stations", [])
+    if not isinstance(data, dict) or not isinstance(data.get("stations"), list) or not data["stations"]:
+        raise ValueError("IMGW zwróciło nieprawidłową lub pustą listę stacji.")
+    stations = data["stations"]
 
     return {
         str(station.get("id")): {
@@ -52,7 +55,7 @@ def normalize_status(value):
     return str(value).strip().upper()
 
 
-def main():
+def main(create_backup=True):
     print("📄 Wczytywanie Excel...")
     df = pd.read_excel(EXCEL_FILE, dtype={"Station_id": str})
     existing_ids = set(df["Station_id"].dropna())
@@ -88,9 +91,10 @@ def main():
         print("Brak nowych stacji i brakujących współrzędnych zamkniętych stacji.")
         return
 
-    backup_file = EXCEL_FILE.replace(".xlsx", "_backup.xlsx")
-    shutil.copy(EXCEL_FILE, backup_file)
-    print(f"📦 Backup zapisany jako: {backup_file}")
+    if create_backup:
+        backup_file = EXCEL_FILE.replace(".xlsx", "_backup.xlsx")
+        shutil.copy(EXCEL_FILE, backup_file)
+        print(f"📦 Backup zapisany jako: {backup_file}")
 
     updated_count = 0
     for sid, row in closed_rows:
@@ -107,7 +111,10 @@ def main():
     added_count = 0
     for sid in sorted(missing_ids, key=lambda x: int(x) if x.isdigit() else x):
         s = imgw_stations[sid]
-        coords_str = f"[{s['lon']}, {s['lat']}]"
+        coords_str = (
+            f"[{s['lon']}, {s['lat']}]"
+            if s["lon"] is not None and s["lat"] is not None else None
+        )
 
         print(f"{sid} | {s['name']} | {coords_str}")
         ws.append([
@@ -127,4 +134,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--no-backup", action="store_true", help="Nie twórz kopii katalogu.")
+    args = parser.parse_args()
+    main(create_backup=not args.no_backup)
