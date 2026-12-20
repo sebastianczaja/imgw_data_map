@@ -108,6 +108,19 @@ class StationActivityTests(unittest.TestCase):
         self.assertNotIn("Tg", history["1"])
         self.assertEqual(history["2"]["Wind_max"], boundary)
 
+    def test_imgw_daily_precipitation_is_recorded_as_a_parameter_capability(self):
+        day = date(2026, 12, 18)
+        document = {"features": [
+            {"properties": {"Station_id": "1", "Precip_24h_imgw": 0, "Activity_check_failed": True}},
+            {"properties": {"Station_id": "2", "Precip_24h_imgw": None, "Activity_check_failed": True}},
+        ]}
+        self.assertEqual(summarize_document(document, day), {})
+        history = build_parameter_history({
+            day.isoformat(): {"parameters": summarize_parameters(document, day)}
+        })
+        self.assertIn("Precip_24h", history["1"])
+        self.assertNotIn("2", history)
+
     def test_parameter_history_refreshes_after_backfill_and_day_removal(self):
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)

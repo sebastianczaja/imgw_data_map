@@ -1069,10 +1069,12 @@ function getDailyPrecipitation(date, propertiesByDate, slots = getHydrologicalHo
         return Number(value);
     });
     const availableValues = values.filter(value => value !== null);
+    const archived = propertiesByDate.get(date);
+    const officialDaily = getRoundedNumericValue(archived?.Precip_24h_imgw);
+    if (availableValues.length < values.length && officialDaily !== null) return officialDaily;
     if (availableValues.length) {
         return getRoundedNumericValue(availableValues.reduce((sum, value) => sum + value, 0));
     }
-    const archived = propertiesByDate.get(date);
     return archived?.Number_of_precip_measurements === 24
         ? getRoundedNumericValue(archived.Precip_24h)
         : null;
@@ -1121,6 +1123,10 @@ function getStationChartData(properties, parameter, rangeData = null) {
         });
     }
     return { points, slots, dailyPrecipitation };
+}
+
+function stationChartHasData(chartData) {
+    return chartData.points.length > 0 || chartData.dailyPrecipitation?.size > 0;
 }
 
 function getSynopticPeriodPoints(points, slots) {
@@ -1261,7 +1267,9 @@ function renderStationChart(series, windSummarySeries = series) {
     ].map((group, groupIndex) => {
         const groupSeries = series.filter(item => item.parameter.unit === group.unit);
         if (!groupSeries.length) return '';
-        const range = getStationChartRange(groupSeries, group.unit === 'mm' || group.unit === 'km/h', plotHeight);
+        const range = getStationChartRange(groupSeries, group.unit === 'mm' || group.unit === 'km/h', plotHeight)
+            || (group.unit === 'mm' && groupSeries.some(item => item.chartData.dailyPrecipitation?.size)
+                ? { min: 0, max: 5 } : null);
         const title = `${group.title} [${group.unit}]`;
         if (!range) return `<section class="station-chart-group"><div class="station-chart-title"><strong>${escapeHtml(title)}</strong></div><p class="station-charts-empty">Nie można wyświetlić zakresu danych na wykresie.</p></section>`;
         const yForValue = value => top + ((range.max - value) / (range.max - range.min)) * plotHeight;
@@ -1629,7 +1637,7 @@ function openStationCharts(properties) {
     if (rangeStatus) rangeStatus.textContent = '';
     openStationChartParameters = new Set(
         stationChartParameters
-            .filter(parameter => getStationChartData(properties, parameter).points.length)
+            .filter(parameter => stationChartHasData(getStationChartData(properties, parameter)))
             .map(parameter => parameter.key)
     );
     renderStationCharts(properties);
@@ -1654,7 +1662,7 @@ function renderStationCharts(properties, rangeData = null) {
         : 'Czas lokalny';
 
     parameterList.innerHTML = stationChartParameters.map(parameter => {
-        const hasData = getStationChartData(properties, parameter, rangeData).points.length > 0;
+        const hasData = stationChartHasData(getStationChartData(properties, parameter, rangeData));
         const checked = hasData && openStationChartParameters.has(parameter.key);
         return `<label><input type="checkbox" data-chart-parameter="${parameter.key}"${checked ? ' checked' : ''}${hasData ? '' : ' disabled'}><span class="station-chart-legend-dot" style="background:${parameter.color}"></span>${escapeHtml(parameter.label)}</label>`;
     }).join('');
@@ -1667,7 +1675,7 @@ function renderStationCharts(properties, rangeData = null) {
         const series = stationChartParameters
             .filter(parameter => selectedParameters.has(parameter.key))
             .map(parameter => ({ parameter, chartData: getStationChartData(properties, parameter, rangeData) }))
-            .filter(item => item.chartData.points.length);
+            .filter(item => stationChartHasData(item.chartData));
         const windSummarySeries = series.some(item => item.parameter.unit === 'km/h')
             ? stationChartParameters.filter(parameter => parameter.unit === 'km/h')
                 .map(parameter => ({ parameter, chartData: getStationChartData(properties, parameter, rangeData) }))

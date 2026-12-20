@@ -56,13 +56,6 @@ def build_current_profile(data):
         if temperature_value is not None:
             profile["temperature"].append({"value": temperature_value, "date": temperature_time})
 
-    precip = data.get("opad_10min")
-    precip_time = data.get("opad_10min_data")
-    if precip is not None and precip_time:
-        precip_value = safe_float(precip)
-        if precip_value is not None:
-            profile["precip"].append({"value": precip_value, "date": precip_time})
-
     wind = {}
     wind_speed = data.get("wiatr_srednia_predkosc")
     wind_speed_time = data.get("wiatr_srednia_predkosc_data")

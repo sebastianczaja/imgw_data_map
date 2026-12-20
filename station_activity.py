@@ -141,6 +141,8 @@ def summarize_parameters(document, day):
                 record(station_id, parameter, parsed)
             elif timestamp is None and parameter in ("Tmin", "Tmax", "Precip_24h"):
                 record(station_id, parameter, boundary)
+        if is_measurement(properties.get("Precip_24h_imgw")):
+            record(station_id, "Precip_24h", boundary + timedelta(seconds=1))
     return observations
 
 

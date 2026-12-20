@@ -455,6 +455,39 @@ test('hydrological totals sum available UTC readings and reject partial archived
     }
 });
 
+test('daily IMGW totals fill missing hourly precipitation without inventing hourly readings', () => {
+    const date = '2026-12-18';
+    const slots = getChartSlots(date);
+    const archive = { Station_id: 'station', Precip_24h_imgw: 0 };
+    const propertiesByDate = new Map([[date, archive]]);
+    const range = { startDate: date, slots, propertiesByDate };
+    const parameter = { ...precipitation, hourlyKey: 'Precip' };
+    const chartData = getChartData(archive, parameter, date, new Map(), new Map(), range);
+    assert.equal(chartData.points.length, 0);
+    assert.equal(chartData.dailyPrecipitation.get(date), 0);
+    const html = renderChart([{ hour: 0, value: 1 }], [{ parameter, chartData }], slots);
+    assert.match(html, /Precip_24h = 0\.0 mm/);
+    assert.doesNotMatch(html, /class="station-chart-bar(?:-zero)?"/);
+
+    archive.Precip_24h_imgw = 3.2;
+    archive.Hourly = { '08': { Precip: 0.1 } };
+    assert.equal(getChartData(archive, parameter, date, new Map(), new Map(), range)
+        .dailyPrecipitation.get(date), 3.2);
+
+    archive.Precip_24h_imgw = null;
+    assert.equal(getChartData(archive, parameter, date, new Map(), new Map(), range)
+        .dailyPrecipitation.get(date), 0.1);
+
+    archive.Precip_24h_imgw = 3.2;
+    for (const slot of slots.filter(slot => slot.utc > `${date}T06:00:00Z`)) {
+        if (!propertiesByDate.has(slot.date)) propertiesByDate.set(slot.date, { Hourly: {} });
+        const hourly = propertiesByDate.get(slot.date).Hourly;
+        hourly[slot.localHour] = { Precip: 0.1 };
+    }
+    assert.equal(getChartData(archive, parameter, date, new Map(), new Map(), range)
+        .dailyPrecipitation.get(date), 2.4);
+});
+
 test('map data shares the verified hydrological totals with rankings and popups', () => {
     const date = '2026-11-23';
     const slots = getChartSlots(date).filter(slot => slot.utc > `${date}T06:00:00Z`);
@@ -1016,6 +1049,13 @@ test('parameter checkboxes update plots and unavailable hourly series stay disab
     assert.match(content.innerHTML, /Wind_max = 10\.8 km\/h/);
     assert.match(content.innerHTML, /Wind_avg = 7\.2 km\/h/);
     assert.doesNotMatch(content.innerHTML, />Wind_max<\/th>/);
+
+    nodes.datePicker.value = '2026-11-25';
+    context.openStationCharts({ Station_name: 'Alfa', Precip_24h_imgw: 3.2 });
+    assert.equal(checks[1].disabled, false);
+    assert.equal(checks[1].checked, true);
+    assert.match(content.innerHTML, /Precip_24h = 3\.2 mm/);
+    assert.doesNotMatch(content.innerHTML, /class="station-chart-bar(?:-zero)?"/);
 });
 
 test('open station charts refresh by station ID when the selected date changes', () => {

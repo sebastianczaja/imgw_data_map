@@ -80,9 +80,16 @@ class MeteorologicalDayTests(unittest.TestCase):
         }
         profile = imgw_data.build_current_profile(data)
         self.assertEqual(profile["temperature"][0]["value"], 5.4)
-        self.assertEqual(profile["precip"][0]["value"], 0)
+        self.assertEqual(profile["precip"], [])
         self.assertEqual(profile["wind"]["velocityObs"][0]["value"], 3.8)
         self.assertEqual(profile["wind"]["maxVelocity"][0]["value"], 9)
+        hourly = imgw_data.build_hourly_data(profile, date(2026, 12, 19))
+        self.assertNotIn("Precip", hourly["15"])
+        document = {"features": [{"properties": {"Station_id": "1", "Hourly": hourly}}]}
+        imgw_data.add_missing_hourly_readings(
+            document, {"1": {"15": {"Precip": 2.4}}}
+        )
+        self.assertEqual(hourly["15"]["Precip"], 2.4)
 
     def test_precipitation_requires_all_distinct_hours_in_hydrological_window(self):
         start = datetime(2026, 10, 24, 6, tzinfo=timezone.utc)
@@ -304,6 +311,18 @@ class MeteorologicalDayTests(unittest.TestCase):
         self.assertEqual(properties["Precip_24h"], 2.4)
         self.assertEqual(properties["Number_of_precip_measurements"], 24)
         self.assertEqual(properties["Wind_max"], 8)
+
+    def test_refresh_preserves_separate_imgw_daily_precipitation(self):
+        document = {"features": [{"properties": {
+            "Station_id": "1", "Status": "ACTIVE", "Precip_24h_imgw": 0,
+        }}]}
+        imgw_data.update_daily_precipitation_readings(
+            document, {"1": {"Precip_24h": None, "Number_of_precip_measurements": 2}}
+        )
+        backfill_recent_data.refresh_daily_readings(
+            document, {"1": {"Number_of_precip_measurements": 2}}, {}, {"1"}
+        )
+        self.assertEqual(document["features"][0]["properties"]["Precip_24h_imgw"], 0)
 
     def test_current_temperature_is_independent_of_selected_meteorological_date(self):
         temperature_data = {
