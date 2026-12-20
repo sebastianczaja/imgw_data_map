@@ -12,6 +12,23 @@ from hourly_utc import merge_utc_readings
 
 
 class MeteorologicalDayTests(unittest.TestCase):
+    def test_current_profile_fallback_preserves_current_measurements(self):
+        data = {
+            "temperatura_powietrza": "5.4",
+            "temperatura_powietrza_data": "2026-12-19 15:30:00",
+            "opad_10min": "0",
+            "opad_10min_data": "2026-12-19 15:20:00",
+            "wiatr_srednia_predkosc": "3.8",
+            "wiatr_srednia_predkosc_data": "2026-12-19 15:20:00",
+            "wiatr_poryw_10min": "9",
+            "wiatr_poryw_10min_data": "2026-12-19 12:00:00",
+        }
+        profile = imgw_data.build_current_profile(data)
+        self.assertEqual(profile["temperature"][0]["value"], 5.4)
+        self.assertEqual(profile["precip"][0]["value"], 0)
+        self.assertEqual(profile["wind"]["velocityObs"][0]["value"], 3.8)
+        self.assertEqual(profile["wind"]["maxVelocity"][0]["value"], 9)
+
     def test_precipitation_requires_all_distinct_hours_in_hydrological_window(self):
         start = datetime(2026, 10, 24, 6, tzinfo=timezone.utc)
         rows = [

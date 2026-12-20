@@ -39,6 +39,50 @@ def addZero(dataNumber):
         return "0" + str(dataNumber)
 przymrozki_url = f"{przymrozki_url_base}{year}-{addZero(month)}-{addZero(day)}"
 
+def build_current_profile(data):
+    """Tworzy minimalny profil z bieżącego rekordu API, gdy endpoint historii nie działa."""
+    profile = {"temperature": [], "precip": [], "wind": {}}
+
+    def safe_float(value):
+        try:
+            return float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+    temperature = data.get("temperatura_powietrza")
+    temperature_time = data.get("temperatura_powietrza_data")
+    if temperature is not None and temperature_time:
+        temperature_value = safe_float(temperature)
+        if temperature_value is not None:
+            profile["temperature"].append({"value": temperature_value, "date": temperature_time})
+
+    precip = data.get("opad_10min")
+    precip_time = data.get("opad_10min_data")
+    if precip is not None and precip_time:
+        precip_value = safe_float(precip)
+        if precip_value is not None:
+            profile["precip"].append({"value": precip_value, "date": precip_time})
+
+    wind = {}
+    wind_speed = data.get("wiatr_srednia_predkosc")
+    wind_speed_time = data.get("wiatr_srednia_predkosc_data")
+    if wind_speed is not None and wind_speed_time:
+        wind_speed_value = safe_float(wind_speed)
+        if wind_speed_value is not None:
+            wind["velocityObs"] = [{"value": wind_speed_value, "date": wind_speed_time}]
+
+    wind_gust = data.get("wiatr_poryw_10min")
+    wind_gust_time = data.get("wiatr_poryw_10min_data")
+    if wind_gust is not None and wind_gust_time:
+        wind_gust_value = safe_float(wind_gust)
+        if wind_gust_value is not None:
+            wind["maxVelocity"] = [{"value": wind_gust_value, "date": wind_gust_time}]
+
+    if wind:
+        profile["wind"] = wind
+
+    return profile
+
 def parse_imgw_datetime(value):
     parsed_datetime = parser.isoparse(value)
     if parsed_datetime.tzinfo is None:
@@ -598,7 +642,11 @@ async def process_station(
     previous_day_precipitation, precipitation_window=None
 ):
     temperature_url = f"{temperature_url_base}{data['kod_stacji']}&hoursInterval={hours_interval}"
-    temperature_data = await fetch_json(session, temperature_url)
+    try:
+        temperature_data = await fetch_json(session, temperature_url)
+    except RuntimeError as error:
+        print(f"Historia stacji {data['kod_stacji']} niedostępna, używam bieżącego rekordu IMGW: {error}")
+        temperature_data = build_current_profile(data)
     if not isinstance(temperature_data, dict) or not any(
         key in temperature_data for key in ("temperature", "precip", "wind")
     ):
@@ -684,7 +732,11 @@ async def process_missing_station(
     previous_day_precipitation, precipitation_window=None
 ):
     temperature_url = f"{temperature_url_base}{station_info.get('Station_id')}&hoursInterval={hours_interval}"
-    temperature_data = await fetch_json(session, temperature_url)
+    try:
+        temperature_data = await fetch_json(session, temperature_url)
+    except RuntimeError as error:
+        print(f"Historia brakującej stacji {station_info.get('Station_id')} niedostępna: {error}")
+        temperature_data = {"temperature": [], "precip": [], "wind": {}}
     if not isinstance(temperature_data, dict) or not any(
         key in temperature_data for key in ("temperature", "precip", "wind")
     ):

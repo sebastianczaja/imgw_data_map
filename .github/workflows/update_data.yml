@@ -31,13 +31,13 @@ jobs:
         echo "Czas rozpoczęcia kroku (UTC): $(date -u +'%Y-%m-%d %H:%M:%S')"
 
     - name: Sprawdzenie kodu repozytorium
-      uses: actions/checkout@v4
+      uses: actions/checkout@v5
       with:
         ref: refs/heads/main
         fetch-depth: 0
 
     - name: Konfiguracja Pythona
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@v6
       with:
         python-version: '3.10'
 
