@@ -13,6 +13,9 @@ concurrency:
   group: imgw-data-update
   cancel-in-progress: false
 
+permissions:
+  contents: write
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
@@ -71,6 +74,16 @@ jobs:
         if [ -f "imgw_data.geojson" ] && [ -f "imgw_data/dates.json" ] && [ -f "$dated_file" ]; then
           git add imgw_data.geojson imgw_data/dates.json imgw_data/station_activity.json all_stations.xlsx "$dated_file"
           git add imgw_data/*.geojson
+          while IFS= read -r -d '' file; do
+            case "$file" in
+              *.json|*.geojson)
+                if ! python -m json.tool "$file" > /dev/null; then
+                  echo "Błąd: niepoprawny JSON w $file. Publikacja przerwana."
+                  exit 1
+                fi
+                ;;
+            esac
+          done < <(git diff --cached --name-only -z --diff-filter=ACM)
           if ! git diff --cached --quiet; then
             git commit -m "Aktualizacja bazy godzinowej IMGW: $(date +'%Y-%m-%d %H:%M')"
             git fetch origin main

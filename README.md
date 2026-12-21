@@ -13,6 +13,10 @@ korzysta z `main`. Jeśli ktoś zmieni te same pliki podczas działania skryptu,
 publikacja może zakończyć się konfliktem; należy wtedy uruchomić workflow
 ponownie.
 
+Przed publikacją workflow sprawdza poprawność zmienionych plików JSON i GeoJSON;
+nie publikuje pliku zawierającego np. znaczniki konfliktu Git. Workflow wymaga
+uprawnienia Actions do zapisu zawartości repozytorium.
+
 Przed pobraniem pomiarów workflow dodaje nowe stacje z mapy IMGW do
 `all_stations.xlsx`, a następnie uwzględnia je w danych dla bieżącego dnia.
 Nie tworzy przy tym kopii zapasowej Excela; ręczne uruchomienie
