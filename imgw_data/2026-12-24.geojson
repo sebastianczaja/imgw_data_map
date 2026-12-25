@@ -33443,34 +33443,44 @@
                         "Wind_max": 7.4
                     },
                     "05": {
-                        "Wind_max": 8.0
+                        "Wind_max": 8.0,
+                        "Ta": -2.4,
+                        "Wind_avg": 6.0
                     },
                     "06": {
-                        "Wind_avg": 5.6
+                        "Wind_avg": 5.6,
+                        "Ta": -2.62,
+                        "Wind_max": 8.9
                     },
                     "07": {
                         "Wind_avg": 6.8,
-                        "Wind_max": 9.8
+                        "Wind_max": 9.8,
+                        "Ta": -2.74
                     },
                     "08": {
                         "Wind_avg": 7.0,
-                        "Wind_max": 10.7
+                        "Wind_max": 10.7,
+                        "Ta": -3.15
                     },
                     "09": {
                         "Wind_avg": 7.3,
-                        "Wind_max": 11.2
+                        "Wind_max": 11.2,
+                        "Ta": -2.65
                     },
                     "10": {
                         "Wind_avg": 6.9,
-                        "Wind_max": 11.8
+                        "Wind_max": 11.8,
+                        "Ta": -2.43
                     },
                     "11": {
                         "Wind_avg": 6.9,
-                        "Wind_max": 11.5
+                        "Wind_max": 11.5,
+                        "Ta": -2.24
                     },
                     "12": {
                         "Wind_avg": 6.4,
-                        "Wind_max": 11.1
+                        "Wind_max": 11.1,
+                        "Ta": -2.46
                     },
                     "13": {
                         "Ta": -2.63,
