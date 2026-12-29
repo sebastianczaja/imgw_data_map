@@ -27149,7 +27149,7 @@
                     "22": {},
                     "23": {}
                 },
-                "Number_of_precip_measurements": 15
+                "Number_of_precip_measurements": 17
             }
         },
         {
@@ -71290,7 +71290,7 @@
                         "Precip": 0.1
                     }
                 },
-                "Precip_24h": 1.8,
+                "Precip_24h": 1.9000000000000001,
                 "Number_of_precip_measurements": 24
             }
         },
