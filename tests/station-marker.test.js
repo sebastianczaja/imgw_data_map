@@ -182,6 +182,7 @@ test('closed and missing stations have only clickable markers and remain filtera
     assert.deepEqual(layers, ['marker']);
     assert.equal(tooltips[0].content.textContent, 'Test station');
     assert.equal(tooltips[0].options.direction, 'top');
+    assert.equal(tooltips[0].options.className, 'station-name-tooltip');
     layers.length = 0;
     add('missing', null, 'Ta');
     assert.deepEqual(layers, ['marker']);
