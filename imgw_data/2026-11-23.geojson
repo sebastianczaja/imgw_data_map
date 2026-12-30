@@ -91846,7 +91846,7 @@
                 "RH_time": "2026-11-23 14:10:00",
                 "Precip_10min": 0.0,
                 "Precip_10min_time": "2026-11-23 14:10:00",
-                "Precip_24h": 1.0,
+                "Precip_24h": 1.0999999999999999,
                 "Number_of_precip_measurements": 24,
                 "Hourly": {
                     "00": {
