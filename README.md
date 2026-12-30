@@ -99,6 +99,43 @@ potwierdzone 30 dni bez pomiarów pozwalają zamknąć stację. Przy opóźniony
 danych lub niepełnej historii nie zamyka stacji. Wybór daty w przeglądarce
 nie zmienia katalogu.
 
+### Zestawienia na mapie
+
+Panel po prawej stronie mapy udostępnia wybór typu zestawienia: dobowego,
+miesięcznego lub rocznego. W zestawieniu miesięcznym miesiąc i rok wybiera się
+osobno; strzałki lewo/prawo przewijają dostępne miesiące, a góra/dół zmieniają
+rok. W rocznym góra/dół przewija dostępne lata. Miesiące są ograniczone do tych
+z dostępnymi archiwami dla wybranego roku. Zestawienie dobowe używa daty wybranej
+na mapie. Dostępny jest też okres referencyjny 2001–2030. Zestawienia miesięczne
+i roczne sumują dostępne dobowe opady, pokazują maksymalny poryw wiatru oraz
+agregują wybrany parametr temperatury (średnia dla Tavg, minimum dla
+Tmin i Tmin_hour, maksimum dla Tmax i Tmax_hour). Okresy z brakującymi
+archiwami dają wyniki częściowe.
+W zestawieniach miesięcznych i rocznych lista parametrów pomija Ta, Tg i
+Precip_24h; opad z okresu jest widoczny w osobnym rankingu sumy opadów.
+Obok selektorów okresu panel pokazuje liczbę stacji z danymi wybranego
+parametru w zestawieniu; wliczane są też stacje z pokryciem poniżej 50%.
+W zestawieniu miesięcznym stacje z danymi z mniej niż połowy dostępnych
+archiwalnych dni pozostają na dole tabeli, są szare i zapisane kursywą; nie są
+uwzględniane przy oznaczaniu ekstremów. Stacje z pokryciem 50–99% mają żółtą
+czcionkę i są uwzględniane przy wyznaczaniu ekstremów. W zestawieniu rocznym
+stacje z pokryciem poniżej 50% pozostają żółte i na końcu tabeli, bez udziału
+w wyznaczaniu ekstremów.
+Na mapie miesięcznej stacje z pokryciem 100% są zielone, z pokryciem 50–99%
+żółte, a poniżej 50% czerwone. Etykiety wartości są pokazywane przy pokryciu
+co najmniej 50%; czerwone stacje bez etykiet nie wpływają na ekstrema.
+W widoku rocznym mapa zachowuje dotychczasowe statusy: zielone oznaczają co
+najmniej 50% pokrycia, żółte — niepełne dane, czerwone — brak danych, a szare
+— stację zamkniętą. Stacje z pokryciem poniżej 50% nie mają etykiet wartości.
+W zestawieniach temperatury uwzględniane są tylko stacje z pomiarami
+wybranego parametru temperatury; stacje z samymi danymi opadowymi lub
+wiatrowymi są pomijane.
+
+Archiwum projektu obejmuje obecnie wyłącznie część 2026 roku, więc nie zawiera
+obserwacji potrzebnych do obliczenia norm dla całego okresu 2001–2030. Wybór
+tego okresu pokazuje brak danych źródłowych zamiast przedstawiać niepełną próbę
+jako normę klimatyczną.
+
 ### Wykresy stacji
 
 Wykresy godzinowe mają dwa kalendarze początku i końca zakresu. Wybrany zakres

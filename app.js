@@ -117,6 +117,7 @@ const etykietyWindAvg = L.layerGroup();
 const etykietyWindMax = L.layerGroup();
 const etykietyElevation = L.layerGroup();
 const etykietyStationName = L.layerGroup();
+const rankingPeriodMapLayer = L.layerGroup();
 
 let hoveredRankingStationId = null;
 
@@ -182,6 +183,10 @@ const stationChartParameters = [
 
 let activeTempParam = 'Ta';
 let rankingParameterOverride = null;
+let rankingPeriodType = 'daily';
+let rankingPeriodValue = '';
+let rankingPeriodRequest = 0;
+const rankingPeriodSummaryCache = new Map();
 let currentHourStr = '12';
 
 etykietyTa.addTo(map);
@@ -504,11 +509,11 @@ function getMarkerStatus(feature, parameterKey) {
     return 'active';
 }
 
-function getMarkerStyle(feature, parameterKey) {
+function getMarkerStyle(feature, parameterKey, statusOverride = null) {
     const colors = { active: '#2ecc71', incomplete: '#ffff00', missing: '#e74c3c', closed: '#b0b0b0' };
     return {
         radius: 3,
-        fillColor: colors[getMarkerStatus(feature, parameterKey)],
+        fillColor: colors[statusOverride || getMarkerStatus(feature, parameterKey)],
         color: '#000',
         weight: 1,
         opacity: 1,
@@ -623,13 +628,13 @@ function keepPopupWithinMap(popup) {
     }
 }
 
-function addDataToParamGroup(rawValue, suffix, className, positionClass, latlng, popupContent, feature, group, isElevation = false, extremeType = '', parameterKey = '', missingCurrentValue = false) {
+function addDataToParamGroup(rawValue, suffix, className, positionClass, latlng, popupContent, feature, group, isElevation = false, extremeType = '', parameterKey = '', missingCurrentValue = false, statusOverride = null, showValueLabel = true) {
     const decimals = isElevation ? 0 : 1;
     missingCurrentValue = missingCurrentValue || (parameterKey !== '' && getRoundedNumericValue(rawValue) === null);
     const formatted = missingCurrentValue ? 'b.d.' : formatValue(rawValue, decimals);
-    const status = getMarkerStatus(feature, parameterKey);
+    const status = statusOverride || getMarkerStatus(feature, parameterKey);
     if ((formatted !== null || status === 'closed') && visibleStationStatuses[status]) {
-        const markerStyle = getMarkerStyle(feature, parameterKey);
+        const markerStyle = getMarkerStyle(feature, parameterKey, status);
         const marker = L.circleMarker(latlng, markerStyle);
         marker.stationId = feature.properties?.Station_id == null
             ? null
@@ -662,7 +667,7 @@ function addDataToParamGroup(rawValue, suffix, className, positionClass, latlng,
             if (openStationPopupId === marker.stationId) openStationPopupId = null;
         });
         group.addLayer(marker);
-        if (status === 'closed' || status === 'missing'
+        if (!showValueLabel || status === 'closed' || status === 'missing'
             || (missingCurrentValue && ['Ta', 'Precip', 'Wind_avg'].includes(parameterKey))) return;
         const direction = positionClass === 'etykieta-dol' ? 'bottom' : 'top';
 
@@ -1811,6 +1816,589 @@ function initStationChartsDialog() {
     });
 }
 
+function getRankingPeriodOptions(type, year) {
+    const dates = [...new Set(availableDates.filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date)))].sort().reverse();
+    if (type === 'monthly') {
+        const availableMonths = new Set(dates
+            .filter(date => !year || date.slice(0, 4) === String(year))
+            .map(date => date.slice(5, 7)));
+        return Array.from({ length: 12 }, (_, index) => {
+            const value = String(index + 1).padStart(2, '0');
+            const monthLabel = new Intl.DateTimeFormat('pl-PL', { month: 'long', timeZone: 'UTC' })
+                .format(new Date(Date.UTC(2020, index, 15)));
+            return {
+                value,
+                label: monthLabel.charAt(0).toLocaleUpperCase('pl-PL') + monthLabel.slice(1)
+            };
+        }).filter(option => availableMonths.has(option.value));
+    }
+    if (type === 'yearly') {
+        return [...new Set(dates.map(date => date.slice(0, 4)))].map(value => ({
+            value,
+            label: value
+        }));
+    }
+    if (type === 'reference') {
+        return ['2001-2030'].map(value => ({
+            value,
+            label: value
+        }));
+    }
+    return [];
+}
+
+function getRankingParametersForPeriod(type) {
+    const excludedParameters = ['Ta', 'Precip_24h', 'Tg'];
+    return rankingParameterDefinitions.filter(parameter =>
+        !['monthly', 'yearly'].includes(type) || !excludedParameters.includes(parameter.key)
+    );
+}
+
+function updateRankingParameterSelect(container, type, preferredKey) {
+    const select = container.querySelector('[data-ranking-parameter]');
+    const parameters = getRankingParametersForPeriod(type);
+    if (!select || !parameters.length) return preferredKey;
+
+    const selectedParameter = parameters.find(parameter => parameter.key === preferredKey) || parameters[0];
+    select.innerHTML = parameters.map(parameter =>
+        `<option value="${escapeHtml(parameter.key)}" title="${escapeHtml(parameter.label || parameter.shortName)}">${escapeHtml(parameter.shortName)}</option>`
+    ).join('');
+    select.value = selectedParameter.key;
+    return selectedParameter.key;
+}
+
+function updateRankingPeriodControls(container) {
+    const typeSelect = container.querySelector('[data-ranking-period-type]');
+    const monthField = container.querySelector('[data-ranking-month-field]');
+    const monthSelect = container.querySelector('[data-ranking-month]');
+    const yearField = container.querySelector('[data-ranking-year-field]');
+    const yearSelect = container.querySelector('[data-ranking-year]');
+    const periodField = container.querySelector('[data-ranking-period-field]');
+    const periodSelect = container.querySelector('[data-ranking-period]');
+    if (!typeSelect || !monthField || !monthSelect || !yearField || !yearSelect || !periodField || !periodSelect) return;
+
+    typeSelect.value = rankingPeriodType;
+    monthField.hidden = rankingPeriodType !== 'monthly';
+    yearField.hidden = !['monthly', 'yearly'].includes(rankingPeriodType);
+    periodField.hidden = rankingPeriodType !== 'reference';
+
+    const availablePeriodDates = [...new Set(availableDates.filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date)))].sort().reverse();
+    const datePickerValue = document.getElementById('datePicker')?.value || '';
+    const defaultDate = availablePeriodDates.includes(datePickerValue) ? datePickerValue : availablePeriodDates[0] || '';
+    const defaultYear = defaultDate.slice(0, 4);
+    const defaultMonth = defaultDate.slice(5, 7);
+    const yearOptions = getRankingPeriodOptions('yearly');
+    const savedMonthlyValue = rankingPeriodType === 'monthly' && /^\d{4}-\d{2}$/.test(rankingPeriodValue)
+        ? rankingPeriodValue
+        : '';
+    const requestedYear = rankingPeriodType === 'yearly' && /^\d{4}$/.test(rankingPeriodValue)
+        ? rankingPeriodValue
+        : savedMonthlyValue.slice(0, 4) || defaultYear;
+    const selectedYear = yearOptions.some(option => option.value === requestedYear)
+        ? requestedYear
+        : yearOptions[0]?.value || '';
+    const monthOptions = getRankingPeriodOptions('monthly', selectedYear);
+    const requestedMonth = savedMonthlyValue.slice(5, 7) || defaultMonth;
+    const selectedMonth = monthOptions.some(option => option.value === requestedMonth)
+        ? requestedMonth
+        : monthOptions.find(option => selectedYear === defaultYear && option.value === defaultMonth)?.value
+            || monthOptions[monthOptions.length - 1]?.value
+            || '';
+
+    monthSelect.innerHTML = monthOptions
+        .map(option => `<option value="${escapeHtml(option.value)}">${escapeHtml(option.label)}</option>`).join('');
+    monthSelect.disabled = monthOptions.length === 0 || yearOptions.length === 0;
+    monthSelect.value = selectedMonth;
+    yearSelect.innerHTML = yearOptions.length
+        ? yearOptions.map(option => `<option value="${escapeHtml(option.value)}">${escapeHtml(option.label)}</option>`).join('')
+        : '<option value="">Brak dostępnych lat</option>';
+    yearSelect.disabled = yearOptions.length === 0;
+    yearSelect.value = selectedYear;
+
+    const referenceOptions = getRankingPeriodOptions('reference');
+    periodSelect.innerHTML = referenceOptions
+        .map(option => `<option value="${escapeHtml(option.value)}">${escapeHtml(option.label)}</option>`).join('');
+    periodSelect.disabled = referenceOptions.length === 0;
+    periodSelect.value = referenceOptions.some(option => option.value === rankingPeriodValue)
+        ? rankingPeriodValue
+        : referenceOptions[0]?.value || '';
+
+    if (rankingPeriodType === 'monthly') {
+        rankingPeriodValue = selectedYear && selectedMonth ? `${selectedYear}-${selectedMonth}` : '';
+    } else if (rankingPeriodType === 'yearly') {
+        rankingPeriodValue = selectedYear;
+    } else if (rankingPeriodType === 'reference') {
+        rankingPeriodValue = periodSelect.value;
+    }
+}
+
+function shouldHighlightPeriodTemperatureMinimum(parameterKey) {
+    return ['Ta', 'Tavg', 'Tmin_hour', 'Tmax_hour', 'Tmin', 'Tmax'].includes(parameterKey);
+}
+
+function getPeriodMapMarkerStatus(entry) {
+    if (entry.status === 'CLOSED') return 'closed';
+    if (rankingPeriodType === 'monthly') {
+        if (entry.temperatureCoverage >= 1) return 'active';
+        if (entry.temperatureCoverage >= 0.5) return 'incomplete';
+        return 'missing';
+    }
+    if (entry.activityCheckFailed) return 'incomplete';
+    if (entry.temperatureCoverage >= 0.5) return 'active';
+    if (entry.temperatureCoverage > 0) return 'incomplete';
+    return 'missing';
+}
+
+function updatePeriodRankingMapVisibility() {
+    const shouldShow = ['monthly', 'yearly'].includes(rankingPeriodType);
+    if (shouldShow) {
+        if (!map.hasLayer(rankingPeriodMapLayer)) map.addLayer(rankingPeriodMapLayer);
+        return;
+    }
+
+    if (map.hasLayer(rankingPeriodMapLayer)) {
+        map.removeLayer(rankingPeriodMapLayer);
+    }
+    rankingPeriodMapLayer.clearLayers();
+}
+
+function renderPeriodRankingMap(entries, parameter, periodLabel) {
+    rankingPeriodMapLayer.clearLayers();
+    const mapEntries = parameter.category === 'temperature'
+        ? entries.filter(entry => entry.temperatureCoverage > 0)
+        : entries;
+    const labelClasses = {
+        Tavg: 'temp-tavg',
+        Tmin: 'temp-min',
+        Tmax: 'temp-max',
+        Tmin_hour: 'temp-min-hour',
+        Tmax_hour: 'temp-max-hour',
+        Precip_hour: 'opad-10min',
+        Wind_avg: 'wiatr-avg',
+        Wind_max: 'wiatr-max'
+    };
+    const eligibleValues = mapEntries
+        .filter(entry => entry.temperatureCoverage >= 0.5
+            && getPeriodMapMarkerStatus(entry) !== 'closed'
+            && Number.isFinite(entry.temperature))
+        .map(entry => entry.temperature);
+    const maximum = eligibleValues.length ? Math.max(...eligibleValues) : null;
+    const minimum = eligibleValues.length ? Math.min(...eligibleValues) : null;
+    const suffix = parameter.unit === '°C' ? '°C' : ` ${parameter.unit}`;
+
+    mapEntries.forEach(entry => {
+        const coordinates = entry.coordinates;
+        if (!Array.isArray(coordinates)
+            || coordinates.length < 2
+            || !Number.isFinite(coordinates[0])
+            || !Number.isFinite(coordinates[1])) return;
+
+        const status = getPeriodMapMarkerStatus(entry);
+        const hasValue = Number.isFinite(entry.temperature);
+        const showValueLabel = hasValue
+            && entry.temperatureCoverage >= 0.5
+            && !['closed', 'missing'].includes(status);
+        const extremeType = parameter.category === 'temperature' && showValueLabel
+            ? entry.temperature === maximum
+                ? 'max'
+                : entry.temperature === minimum ? 'min' : ''
+            : '';
+        const properties = {
+            Station_id: entry.stationId,
+            Station_name: entry.station,
+            Elevation: entry.elevation,
+            Status: entry.status || 'ACTIVE',
+            Activity_check_failed: entry.activityCheckFailed
+        };
+        properties[parameter.key] = entry.temperature;
+        const feature = {
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates },
+            properties
+        };
+        const formattedValue = hasValue ? formatValue(entry.temperature, 1) : null;
+        const coverage = `${Math.round(entry.temperatureCoverage * 100)}%`;
+        const popupContent = `<h3>${escapeHtml(entry.station)}</h3><hr><p><strong>ID:</strong> ${escapeHtml(entry.stationId)}</p><p><strong>Status:</strong> __STATION_STATUS__</p>${formatStationPopupValue(`${parameter.shortName} (${escapeHtml(periodLabel)})`, formattedValue, suffix)}${formatStationPopupValue('Pokrycie danych', coverage, '')}<hr><p class="station-chart-action"><button type="button" class="station-chart-button" data-show-station-charts aria-label="Pokaż wykresy" title="Pokaż wykresy"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13.5h12M3.5 11V8.5M7 11V5M10.5 11V7M14 11V3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Pokaż wykresy</span></button></p>`;
+        addDataToParamGroup(
+            entry.temperature,
+            suffix,
+            labelClasses[parameter.key] || 'temp-tavg',
+            ['Tmin', 'Tmin_hour'].includes(parameter.key) ? 'etykieta-dol' : 'etykieta-gora',
+            [coordinates[1], coordinates[0]],
+            popupContent,
+            feature,
+            rankingPeriodMapLayer,
+            false,
+            extremeType,
+            parameter.key,
+            !hasValue,
+            status,
+            showValueLabel
+        );
+    });
+}
+
+function getRankingPeriodRange(type, value) {
+    if (!value) return null;
+    let startDate;
+    let endDate;
+    if (type === 'monthly') {
+        const [year, month] = value.split('-').map(Number);
+        startDate = `${value}-01`;
+        endDate = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+    } else if (type === 'yearly') {
+        startDate = `${value}-01-01`;
+        endDate = `${value}-12-31`;
+    } else if (type === 'reference') {
+        const [startYear, endYear] = value.split('-').map(Number);
+        startDate = `${startYear}-01-01`;
+        endDate = `${endYear}-12-31`;
+    } else {
+        return null;
+    }
+    const expectedDays = (Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86400000 + 1;
+    return { startDate, endDate, expectedDays };
+}
+
+function createPeriodMetric() {
+    return { sum: 0, count: 0, min: Infinity, max: -Infinity };
+}
+
+function addPeriodMetric(metric, rawValue) {
+    const value = Number(rawValue);
+    if (!Number.isFinite(value)) return;
+    metric.sum += value;
+    metric.count += 1;
+    metric.min = Math.min(metric.min, value);
+    metric.max = Math.max(metric.max, value);
+}
+
+function getPeriodMetricValue(metric, aggregation) {
+    if (!metric?.count) return null;
+    if (aggregation === 'min') return metric.min;
+    if (aggregation === 'max') return metric.max;
+    if (aggregation === 'sum') return metric.sum;
+    return metric.sum / metric.count;
+}
+
+async function loadRankingPeriodArchives(dates, stations, request, onProgress) {
+    for (let index = 0; index < dates.length; index += 4) {
+        if (request !== rankingPeriodRequest) return false;
+        const batchDates = dates.slice(index, index + 4);
+        const documents = await Promise.all(batchDates.map(async date => {
+            try {
+                const response = await fetch(`imgw_data/${date}.geojson?t=${Date.now()}`, { cache: 'no-store' });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const document = await response.json();
+                if (!Array.isArray(document?.features)) throw new Error('Nieprawidłowy plik GeoJSON.');
+                return document;
+            } catch (error) {
+                throw new Error(`Nie udało się wczytać archiwum ${date}: ${error.message}`);
+            }
+        }));
+        aggregatePeriodRankingDocuments(documents, stations);
+        onProgress(Math.min(index + batchDates.length, dates.length));
+    }
+    return true;
+}
+
+function aggregatePeriodRankingDocuments(documents, stations = new Map()) {
+    for (const document of documents) {
+        for (const feature of document?.features || []) {
+            const properties = feature?.properties;
+            if (!properties || properties.Station_id == null) continue;
+            const stationId = String(properties.Station_id);
+            const coordinates = feature.geometry?.coordinates;
+            const validCoordinates = Array.isArray(coordinates)
+                && coordinates.length >= 2
+                && Number.isFinite(Number(coordinates[0]))
+                && Number.isFinite(Number(coordinates[1]));
+            let station = stations.get(stationId);
+            if (!station) {
+                station = {
+                    stationId,
+                    station: properties.Station_name || stationId,
+                    coordinates: validCoordinates ? [Number(coordinates[0]), Number(coordinates[1])] : null,
+                    status: properties.Status,
+                    activityCheckFailed: Boolean(properties.Activity_check_failed),
+                    elevation: getRoundedNumericValue(properties.Elevation, 0),
+                    temperature: Object.fromEntries(
+                        ['Ta', 'Tavg', 'Tmin', 'Tmax', 'Tmin_hour', 'Tmax_hour', 'Tg']
+                            .map(key => [key, createPeriodMetric()])
+                    ),
+                    precipitation: createPeriodMetric(),
+                    wind: { average: createPeriodMetric(), maximum: createPeriodMetric() }
+                };
+                stations.set(stationId, station);
+            } else {
+                station.station = properties.Station_name || station.station;
+                if (validCoordinates) station.coordinates = [Number(coordinates[0]), Number(coordinates[1])];
+                station.status = properties.Status || station.status;
+                if (properties.Activity_check_failed != null) {
+                    station.activityCheckFailed = Boolean(properties.Activity_check_failed);
+                }
+                station.elevation = getRoundedNumericValue(properties.Elevation, 0) ?? station.elevation;
+            }
+
+            const hourly = Object.values(properties.Hourly || {}).filter(values =>
+                values && typeof values === 'object'
+            );
+            const hourlyValues = key => hourly
+                .map(values => values[key])
+                .map(Number)
+                .filter(Number.isFinite);
+            const hourlyTemperature = hourlyValues('Ta');
+            hourlyTemperature.forEach(value => addPeriodMetric(station.temperature.Ta, value));
+            if (hourlyTemperature.length) {
+                addPeriodMetric(station.temperature.Tavg,
+                    hourlyTemperature.reduce((sum, value) => sum + value, 0) / hourlyTemperature.length);
+            } else {
+                addPeriodMetric(station.temperature.Tavg, properties.Tavg);
+            }
+            for (const key of ['Tmin', 'Tmax', 'Tmin_hour', 'Tmax_hour', 'Tg']) {
+                addPeriodMetric(station.temperature[key], properties[key]);
+            }
+
+            const dailyPrecipitation = properties.Precip_24h == null
+                ? null
+                : Number(properties.Precip_24h);
+            if (dailyPrecipitation !== null && Number.isFinite(dailyPrecipitation)) {
+                addPeriodMetric(station.precipitation, dailyPrecipitation);
+            } else {
+                const hourlyPrecipitation = hourlyValues('Precip');
+                if (hourlyPrecipitation.length) {
+                    addPeriodMetric(station.precipitation,
+                        hourlyPrecipitation.reduce((sum, value) => sum + value, 0));
+                }
+            }
+
+            const windAverage = hourlyValues('Wind_avg');
+            if (windAverage.length) {
+                addPeriodMetric(
+                    station.wind.average,
+                    windAverage.reduce((sum, value) => sum + value, 0) / windAverage.length * 3.6
+                );
+            }
+            const windMaximum = hourlyValues('Wind_max');
+            const dailyWindMaximum = properties.Wind_max == null ? null : Number(properties.Wind_max);
+            const maximum = [...windMaximum, dailyWindMaximum]
+                .filter(Number.isFinite)
+                .reduce((current, value) => Math.max(current, value), -Infinity);
+            if (Number.isFinite(maximum)) {
+                addPeriodMetric(station.wind.maximum, maximum * 3.6);
+            }
+        }
+    }
+    return stations;
+}
+
+function aggregatePeriodRankingEntries(stations, temperatureKey, availableDays = 0) {
+    const temperatureAggregate = ['Tmin', 'Tmin_hour'].includes(temperatureKey)
+        ? 'min'
+        : ['Tmax', 'Tmax_hour'].includes(temperatureKey) ? 'max' : 'mean';
+    return [...stations.values()].map(station => {
+        let temperatureValue;
+        let temperatureDataCount = 0;
+        if (station.temperature[temperatureKey]) {
+            const metric = station.temperature[temperatureKey];
+            temperatureValue = getPeriodMetricValue(metric, temperatureAggregate);
+            temperatureDataCount = metric.count;
+        } else if (['Precip_24h', 'Precip_hour'].includes(temperatureKey)) {
+            temperatureValue = getPeriodMetricValue(station.precipitation, 'sum');
+            temperatureDataCount = station.precipitation.count;
+        } else if (temperatureKey === 'Wind_avg') {
+            temperatureValue = getPeriodMetricValue(station.wind.average, 'mean');
+            temperatureDataCount = station.wind.average.count;
+        } else if (temperatureKey === 'Wind_max') {
+            temperatureValue = getPeriodMetricValue(station.wind.maximum, 'max');
+            temperatureDataCount = station.wind.maximum.count;
+        }
+        const { temperature, ...properties } = station;
+        const coverage = count => availableDays > 0 ? Math.min(count / availableDays, 1) : 0;
+        return {
+            ...properties,
+            temperature: temperatureValue ?? null,
+            temperatureCoverage: coverage(temperatureDataCount),
+            precipitation: getPeriodMetricValue(station.precipitation, 'sum'),
+            precipitationCoverage: coverage(station.precipitation.count),
+            wind: getPeriodMetricValue(station.wind.maximum, 'max'),
+            windCoverage: coverage(station.wind.maximum.count)
+        };
+    });
+}
+
+function countPeriodRankingStations(entries) {
+    return entries.filter(entry => Number.isFinite(entry.temperature)).length;
+}
+
+function renderPeriodRankingTable(container, name, entries, valueKey, unit, category, sortState, highlightMinimum = false) {
+    const body = container.querySelector(`[data-ranking="${name}"]`);
+    if (!body) return;
+    body.onmouseover = event => {
+        const row = event.target.closest('tr[data-station-id]');
+        if (row) setHoveredRankingStation(row.dataset.stationId, row);
+    };
+    body.onmouseleave = () => setHoveredRankingStation(null);
+
+    const coverageKey = `${name}Coverage`;
+    const hasLowCoverage = entry => Number.isFinite(entry[coverageKey]) && entry[coverageKey] < 0.5;
+    const rankingEntries = category === 'temperature'
+        ? entries.filter(entry => entry.temperatureCoverage > 0)
+        : entries;
+    const values = rankingEntries
+        .filter(entry => Number.isFinite(entry[valueKey]) || hasLowCoverage(entry))
+        .slice();
+    const sortColumn = sortState.sort === 'value' ? 'value' : sortState.sort.split('-')[0];
+    const ascending = sortState.sort === 'value'
+        ? sortState.direction === 'lowest'
+        : sortState.sort.endsWith('-asc');
+    values.sort((first, second) => {
+        const firstLowCoverage = hasLowCoverage(first);
+        const secondLowCoverage = hasLowCoverage(second);
+        if (firstLowCoverage !== secondLowCoverage) return firstLowCoverage ? 1 : -1;
+        const firstHasValue = Number.isFinite(first[valueKey]);
+        const secondHasValue = Number.isFinite(second[valueKey]);
+        if (firstHasValue !== secondHasValue) return firstHasValue ? -1 : 1;
+        if (!firstHasValue) return 0;
+        if (sortColumn === 'alphabetical') {
+            return (ascending ? 1 : -1) * first.station.localeCompare(second.station, 'pl', { sensitivity: 'base' });
+        }
+        if (sortColumn === 'elevation') {
+            if (first.elevation === null) return second.elevation === null ? 0 : 1;
+            if (second.elevation === null) return -1;
+            return (ascending ? 1 : -1) * (first.elevation - second.elevation);
+        }
+        return (ascending ? 1 : -1) * (first[valueKey] - second[valueKey]);
+    });
+
+    const tableSelector = `[data-ranking-table="${name}"]`;
+    if (name !== 'temperature') {
+        container.querySelector(`${tableSelector} [data-ranking-column="value"]`).textContent = unit;
+    }
+    ['value', 'alphabetical', 'elevation'].forEach(column => {
+        container.querySelector(`${tableSelector} [data-sort-column="${column}"]`).setAttribute(
+            'aria-sort',
+            column === sortColumn ? (ascending ? 'ascending' : 'descending') : 'none'
+        );
+    });
+    const measuredValues = values.filter(entry =>
+        Number.isFinite(entry[valueKey]) && !hasLowCoverage(entry)
+    );
+    const high = measuredValues.reduce((result, entry) => Math.max(result, entry[valueKey]), -Infinity);
+    const low = measuredValues.reduce((result, entry) => Math.min(result, entry[valueKey]), Infinity);
+    body.innerHTML = values.length
+        ? values.map(entry => {
+            const hasValue = Number.isFinite(entry[valueKey]);
+            const isEligibleForExtremes = hasValue && !hasLowCoverage(entry);
+            const isHigh = isEligibleForExtremes && entry[valueKey] === high;
+            const isLow = isEligibleForExtremes && highlightMinimum && entry[valueKey] === low && !isHigh;
+            const coverageClass = hasLowCoverage(entry)
+                ? ` class="${rankingPeriodType === 'monthly' ? 'ranking-very-low-coverage' : 'ranking-low-coverage'}" title="Mniej niż 50% dostępnych dni z danymi"`
+                : rankingPeriodType === 'monthly'
+                    && entry[coverageKey] >= 0.5
+                    && entry[coverageKey] < 1
+                    ? ' class="ranking-medium-coverage" title="50–99% dostępnych dni z danymi"'
+                    : '';
+            const highlightClass = isHigh
+                ? ' ranking-value-highlight'
+                : isLow ? ' ranking-value-lowest-highlight' : '';
+            const rowHighlightColor = !hasValue
+                ? '#b0b0b0'
+                : category === 'temperature'
+                    ? getTemperatureStyle(entry[valueKey]).bg
+                    : getLabelScaleColor(entry[valueKey], category === 'precipitation' ? precipLabelScale : windLabelScale);
+            const elevation = entry.elevation === null ? '—' : formatValue(entry.elevation, 0);
+            const unitSpacing = unit === '°C' ? '' : ' ';
+            const temperatureClass = hasValue && unit === '°C' ? ' ranking-value-temperature' : '';
+            const valueText = hasValue ? `${formatValue(entry[valueKey], 1)}${unitSpacing}${unit}` : '—';
+            return `<tr${coverageClass} data-station-id="${escapeHtml(entry.stationId)}" data-highlight-color="${escapeHtml(rowHighlightColor)}"><td class="ranking-value${temperatureClass}${highlightClass}">${valueText}</td><td class="ranking-station${highlightClass}" title="${escapeHtml(entry.station)}">${escapeHtml(entry.station)}</td><td class="ranking-elevation">${elevation}</td></tr>`;
+        }).join('')
+        : '<tr><td class="ranking-empty" colspan="3">Brak danych</td></tr>';
+}
+
+async function updatePeriodRankingsPanel(container, temperatureKey) {
+    const request = ++rankingPeriodRequest;
+    rankingPeriodMapLayer.clearLayers();
+    const status = container.querySelector('[data-ranking-period-status]');
+    const stationCount = container.querySelector('[data-ranking-station-count]');
+    const stationCountField = container.querySelector('[data-ranking-station-count-field]');
+    stationCountField.hidden = true;
+    stationCount.textContent = '';
+    const range = getRankingPeriodRange(rankingPeriodType, rankingPeriodValue);
+    if (!range) {
+        status.hidden = false;
+        status.textContent = 'Wybierz dostępny okres zestawienia.';
+        return;
+    }
+    const dates = availableDates
+        .filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= range.startDate && date <= range.endDate)
+        .sort();
+    const periodLabel = rankingPeriodType === 'monthly'
+        ? new Intl.DateTimeFormat('pl-PL', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+            .format(new Date(`${rankingPeriodValue}-15T00:00:00Z`))
+        : rankingPeriodValue;
+    const coverage = `${dates.length} z ${range.expectedDays} dni`;
+
+    container.querySelector('[data-ranking-heading="precipitation"]').textContent = 'Suma opadów w okresie:';
+    container.querySelector('[data-ranking-heading="wind"]').textContent = 'Maksymalny poryw w okresie:';
+    const emptyBody = '<tr><td class="ranking-empty" colspan="3">Brak danych</td></tr>';
+    container.querySelectorAll('[data-ranking]').forEach(body => { body.innerHTML = emptyBody; });
+    status.hidden = false;
+
+    if (rankingPeriodType === 'reference') {
+        const archiveStart = availableDates.length ? availableDates.reduce((earliest, value) => value < earliest ? value : earliest) : null;
+        const archiveEnd = availableDates.length ? availableDates.reduce((latest, value) => value > latest ? value : latest) : null;
+        status.textContent = `Normy ${periodLabel}: brak danych źródłowych. Archiwum dzienne obejmuje ${archiveStart || '—'}–${archiveEnd || '—'} (${coverage}); nie wyliczam norm z niepełnej próby.`;
+        return;
+    }
+    if (!dates.length) {
+        status.textContent = `Brak archiwów dla okresu ${periodLabel}.`;
+        return;
+    }
+
+    stationCountField.hidden = false;
+    stationCount.textContent = '…';
+    status.textContent = `Wczytywanie ${coverage} z archiwum dla ${periodLabel}…`;
+    try {
+        const summaryKey = `${rankingPeriodType}:${rankingPeriodValue}`;
+        let stationAggregates = rankingPeriodSummaryCache.get(summaryKey);
+        if (!stationAggregates) {
+            stationAggregates = new Map();
+            const loaded = await loadRankingPeriodArchives(dates, stationAggregates, request, completed => {
+                if (request === rankingPeriodRequest) {
+                    status.textContent = `Wczytywanie archiwów: ${completed}/${dates.length} dni (${periodLabel})…`;
+                }
+            });
+            if (!loaded) return;
+            if (rankingPeriodSummaryCache.size >= 4) {
+                rankingPeriodSummaryCache.delete(rankingPeriodSummaryCache.keys().next().value);
+            }
+            rankingPeriodSummaryCache.set(summaryKey, stationAggregates);
+        }
+        if (request !== rankingPeriodRequest) return;
+        const entries = aggregatePeriodRankingEntries(stationAggregates, temperatureKey, dates.length);
+        stationCount.textContent = String(countPeriodRankingStations(entries));
+        const selectedParameter = rankingParameterDefinitions.find(parameter => parameter.key === temperatureKey)
+            || rankingParameterDefinitions[0];
+        renderPeriodRankingMap(entries, selectedParameter, periodLabel);
+        const tempSort = { sort: temperatureRankingSort, direction: temperatureRankingDirection };
+        renderPeriodRankingTable(
+            container, 'temperature', entries, 'temperature', selectedParameter.unit,
+            selectedParameter.category, tempSort,
+            shouldHighlightPeriodTemperatureMinimum(temperatureKey)
+        );
+        renderPeriodRankingTable(container, 'precipitation', entries, 'precipitation', 'mm', 'precipitation', secondaryRankingSorts.precipitation);
+        renderPeriodRankingTable(container, 'wind', entries, 'wind', 'km/h', 'wind', secondaryRankingSorts.wind);
+        status.hidden = true;
+        status.textContent = '';
+    } catch (error) {
+        if (request !== rankingPeriodRequest) return;
+        console.error('Nie udało się wczytać archiwów do zestawienia okresowego:', error);
+        stationCountField.hidden = true;
+        status.textContent = error.message;
+    }
+}
+
 function buildRankingsControl() {
     if (rankingsControl) return;
 
@@ -1835,24 +2423,98 @@ function buildRankingsControl() {
         };
         div.innerHTML = `
             <div class="panel-global-header rankings-header">
-                <div class="panel-main-title">Dane</div>
+                <div class="panel-main-title">Zestawienia</div>
                 <button type="button" class="panel-toggle-btn rankings-toggle" aria-label="Zwiń rankingi" title="Zwiń rankingi">▾</button>
             </div>
+            <div class="ranking-period-controls">
+                <label class="ranking-period-field">Typ zestawienia
+                    <select data-ranking-period-type aria-label="Typ zestawienia">
+                        <option value="daily">Dobowe</option>
+                        <option value="monthly">Miesięczne</option>
+                        <option value="yearly">Roczne</option>
+                        <option value="reference">Normy 30-letnie</option>
+                    </select>
+                </label>
+                <label class="ranking-period-field" data-ranking-year-field hidden>Rok
+                    <select data-ranking-year aria-label="Rok zestawienia"></select>
+                </label>
+                <label class="ranking-period-field" data-ranking-month-field hidden>Miesiąc
+                    <select data-ranking-month aria-label="Miesiąc zestawienia"></select>
+                </label>
+                <div class="ranking-period-field ranking-station-count-field" data-ranking-station-count-field hidden>
+                    <span>Liczba stacji:</span>
+                    <span class="ranking-station-count-value" data-ranking-station-count aria-live="polite"></span>
+                </div>
+                <label class="ranking-period-field" data-ranking-period-field hidden>Okres referencyjny
+                    <select data-ranking-period aria-label="Okres referencyjny"></select>
+                </label>
+            </div>
+            <p class="ranking-period-status" data-ranking-period-status role="status" aria-live="polite" hidden></p>
             <div class="rankings-content">
                 <section class="ranking-section">
                     ${rankingTable('temperature')}
                 </section>
                 <section class="ranking-section">
-                    <h3>Najwyższe dobowe sumy opadów:</h3>
+                    <h3 data-ranking-heading="precipitation">Najwyższe dobowe sumy opadów:</h3>
                     ${rankingTable('precipitation')}
                 </section>
                 <section class="ranking-section">
-                    <h3>Najwyższe dobowe prędkości wiatru:</h3>
+                    <h3 data-ranking-heading="wind">Najwyższe dobowe prędkości wiatru:</h3>
                     ${rankingTable('wind')}
                 </section>
             </div>
         `;
 
+        const rankingPeriodTypeSelect = div.querySelector('[data-ranking-period-type]');
+        rankingPeriodTypeSelect.addEventListener('change', () => {
+            rankingPeriodType = rankingPeriodTypeSelect.value;
+            rankingPeriodValue = '';
+            updateRankingsPanel(currentHourStr);
+        });
+        const rankingMonthSelect = div.querySelector('[data-ranking-month]');
+        rankingMonthSelect.addEventListener('change', () => {
+            rankingPeriodValue = `${div.querySelector('[data-ranking-year]').value}-${rankingMonthSelect.value}`;
+            updateRankingsPanel(currentHourStr);
+        });
+        rankingMonthSelect.addEventListener('keydown', event => {
+            if (rankingPeriodType !== 'monthly' || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+            event.preventDefault();
+            const availableMonths = [...new Set(availableDates
+                .filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date))
+                .map(date => date.slice(0, 7)))].sort();
+            const selectedPeriod = `${div.querySelector('[data-ranking-year]').value}-${rankingMonthSelect.value}`;
+            const currentIndex = availableMonths.indexOf(selectedPeriod);
+            const nextIndex = currentIndex + (event.key === 'ArrowLeft' ? -1 : 1);
+            if (currentIndex < 0 || nextIndex < 0 || nextIndex >= availableMonths.length) return;
+            rankingPeriodValue = availableMonths[nextIndex];
+            updateRankingsPanel(currentHourStr);
+        });
+        const rankingYearSelect = div.querySelector('[data-ranking-year]');
+        rankingYearSelect.addEventListener('change', () => {
+            rankingPeriodValue = rankingPeriodType === 'monthly'
+                ? `${rankingYearSelect.value}-${rankingMonthSelect.value}`
+                : rankingYearSelect.value;
+            updateRankingsPanel(currentHourStr);
+        });
+        rankingYearSelect.addEventListener('keydown', event => {
+            if (!['monthly', 'yearly'].includes(rankingPeriodType)
+                || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+            event.preventDefault();
+            const availableYears = Array.from(rankingYearSelect.options || [], option => String(option.value));
+            const currentIndex = availableYears.indexOf(rankingYearSelect.value);
+            const nextIndex = currentIndex + (event.key === 'ArrowUp' ? -1 : 1);
+            if (currentIndex < 0 || nextIndex < 0 || nextIndex >= availableYears.length) return;
+            rankingYearSelect.value = availableYears[nextIndex];
+            rankingPeriodValue = rankingPeriodType === 'monthly'
+                ? `${rankingYearSelect.value}-${rankingMonthSelect.value}`
+                : rankingYearSelect.value;
+            updateRankingsPanel(currentHourStr);
+        });
+        const rankingPeriodSelect = div.querySelector('[data-ranking-period]');
+        rankingPeriodSelect.addEventListener('change', () => {
+            rankingPeriodValue = rankingPeriodSelect.value;
+            updateRankingsPanel(currentHourStr);
+        });
         const rankingParameterSelect = div.querySelector('[data-ranking-parameter]');
         rankingParameterSelect.addEventListener('change', () => {
             rankingParameterOverride = rankingParameterSelect.value;
@@ -1916,6 +2578,22 @@ function updateRankingsPanel(hourStr) {
     if (!rankingsControl) buildRankingsControl();
     const container = rankingsControl.getContainer();
     if (!container) return;
+
+    updatePeriodRankingMapVisibility();
+    updateRankingPeriodControls(container);
+    if (rankingPeriodType !== 'daily') {
+        const preferredParameterKey = rankingParameterOverride || getSelectedTempParam().key;
+        const selectedParameterKey = updateRankingParameterSelect(container, rankingPeriodType, preferredParameterKey);
+        updatePeriodRankingsPanel(container, selectedParameterKey);
+        return;
+    }
+    rankingPeriodRequest += 1;
+    const stationCount = container.querySelector('[data-ranking-station-count]');
+    container.querySelector('[data-ranking-station-count-field]').hidden = true;
+    stationCount.textContent = '';
+    container.querySelector('[data-ranking-period-status]').hidden = true;
+    container.querySelector('[data-ranking-heading="precipitation"]').textContent = 'Najwyższe dobowe sumy opadów:';
+    container.querySelector('[data-ranking-heading="wind"]').textContent = 'Najwyższe dobowe prędkości wiatru:';
 
     const selectedTemp = getSelectedTempParam();
     const selectedTempLayer = tempLayerMapping.find(parameter => map.hasLayer(parameter.group));
@@ -1983,10 +2661,7 @@ function updateRankingsPanel(hourStr) {
     const selectedRankingParameter = rankingParameterDefinitions.find(
         parameter => parameter.key === selectedRankingKey
     ) || rankingParameterDefinitions[0];
-    const rankingParameterSelect = container.querySelector('[data-ranking-parameter]');
-    if (rankingParameterSelect) {
-        rankingParameterSelect.value = selectedRankingParameter.key;
-    }
+    updateRankingParameterSelect(container, 'daily', selectedRankingParameter.key);
     const temperatureSection = container.querySelector('[data-ranking="temperature"]').closest('.ranking-section');
     const precipitationSection = container.querySelector('[data-ranking="precipitation"]').closest('.ranking-section');
     const windSection = container.querySelector('[data-ranking="wind"]').closest('.ranking-section');
@@ -2107,7 +2782,7 @@ function updateRankingsPanel(hourStr) {
                         entry[ranking.key],
                         ranking.category === 'precipitation' ? precipLabelScale : windLabelScale
                     );
-                return `<tr data-station-id="${escapeHtml(entry.stationId)}" data-highlight-color="${escapeHtml(rowHighlightColor)}"><td class="ranking-value${temperatureClass}${highlightClass}">${formatValue(entry[ranking.key], 1)}${unitSpacing}${ranking.unit}</td><td class="ranking-station${highlightClass}">${escapeHtml(entry.station)}</td><td class="ranking-elevation${highlightClass}">${elevation}</td></tr>`;
+                return `<tr data-station-id="${escapeHtml(entry.stationId)}" data-highlight-color="${escapeHtml(rowHighlightColor)}"><td class="ranking-value${temperatureClass}${highlightClass}">${formatValue(entry[ranking.key], 1)}${unitSpacing}${ranking.unit}</td><td class="ranking-station${highlightClass}" title="${escapeHtml(entry.station)}">${escapeHtml(entry.station)}</td><td class="ranking-elevation${highlightClass}">${elevation}</td></tr>`;
             }).join('')
             : '<tr><td class="ranking-empty" colspan="3">Brak danych</td></tr>';
     });

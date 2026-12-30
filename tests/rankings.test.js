@@ -46,6 +46,11 @@ function renderRanking(parameter, direction, sort, features, ranking = 'temperat
         rankingsControl: { getContainer: () => container },
         globalGeoJsonData: { features },
         currentHourStr: '12',
+        rankingPeriodType: 'daily',
+        rankingPeriodRequest: 0,
+        updateRankingPeriodControls() {},
+        updateRankingParameterSelect() {},
+        updatePeriodRankingMapVisibility() {},
         temperatureRankingDirection: direction,
         temperatureRankingSort: sort,
         secondaryRankingSorts: { precipitation: secondarySort, wind: secondarySort },
@@ -54,7 +59,11 @@ function renderRanking(parameter, direction, sort, features, ranking = 'temperat
     vm.runInContext([
         functionSource('formatValue', 'getRoundedNumericValue'),
         functionSource('getRoundedNumericValue', 'convertMetersPerSecondToKilometersPerHour'),
-        functionSource('convertMetersPerSecondToKilometersPerHour', 'getLabelScaleColor'),
+        `function convertMetersPerSecondToKilometersPerHour(value) {
+            return value !== undefined && value !== null && value !== ''
+                ? Number(value) * 3.6
+                : null;
+        }`,
         source.slice(source.indexOf('const tempScale = ['), source.indexOf('function getLabelScaleColor(')),
         functionSource('getLabelScaleColor', 'getTemperatureStyle'),
         functionSource('getTemperatureStyle', 'addDataToParamGroup'),
@@ -63,7 +72,7 @@ function renderRanking(parameter, direction, sort, features, ranking = 'temperat
         source.slice(source.indexOf('function getFeatureTempValue('), source.indexOf('\n}', source.indexOf('function getFeatureTempValue(')) + 2),
         functionSource('getRankingParameterValue', 'clearMapData'),
         functionSource('getStationHighlightKey', 'setStationLabelHighlight'),
-        functionSource('escapeHtml', 'buildRankingsControl'),
+        functionSource('escapeHtml', 'getStationChartTimestampHour'),
         functionSource('updateRankingsPanel', 'showNoDataState'),
         "let activeTempParam = 'Ta'; updateRankingsPanel('12');"
     ].join('\n'), context);
@@ -89,7 +98,7 @@ test('ranking rows expose station ids for map label highlighting', () => {
     const feature = station('Alfa', 2);
     feature.properties.Station_id = '12345';
     const html = renderRanking('Ta', 'highest', 'value', [feature]);
-    assert.match(rowFor(html, 'Alfa'), /^<tr data-station-id="12345">/);
+    assert.match(rowFor(html, 'Alfa'), /^<tr data-station-id="12345"(?: |>)/);
 });
 
 test('temperature rankings highlight maxima red and selected minima blue for every sort order', () => {
@@ -107,13 +116,13 @@ test('temperature rankings highlight maxima red and selected minima blue for eve
                 }
                 for (const name of ['Alfa', 'Delta']) {
                     if (parameter === 'Tg') {
-                        assert.doesNotMatch(rowFor(html, name), /highlight/, `${parameter} ${direction} ${sort} ${name}`);
+                        assert.doesNotMatch(rowFor(html, name), /<td class="[^"]*ranking-value-(?:lowest-)?highlight/, `${parameter} ${direction} ${sort} ${name}`);
                     } else {
                         assert.match(rowFor(html, name), /ranking-value-lowest-highlight/, `${parameter} ${direction} ${sort} ${name}`);
                         assert.doesNotMatch(rowFor(html, name), /ranking-value-highlight/, `${parameter} ${direction} ${sort} ${name}`);
                     }
                 }
-                assert.doesNotMatch(rowFor(html, 'Beta'), /highlight/);
+                assert.doesNotMatch(rowFor(html, 'Beta'), /<td class="[^"]*ranking-value-(?:lowest-)?highlight/);
                 assert.doesNotMatch(html, /Inactive|Missing/);
             }
         }
@@ -125,8 +134,8 @@ test('parameter dropdown selection drives the primary ranking independently of m
     features[0].properties.Tmin_hour = -5;
     features[1].properties.Tmin_hour = 4;
     const html = renderRanking('Ta', 'highest', 'value', features, 'temperature', undefined, 'Tmin_hour');
-    assert.match(rowFor(html, 'Alfa'), /<td class="ranking-value ranking-value-temperature">-5\.0°C<\/td>/);
-    assert.match(rowFor(html, 'Beta'), /<td class="ranking-value ranking-value-temperature">4\.0°C<\/td>/);
+    assert.match(rowFor(html, 'Alfa'), /<td class="ranking-value ranking-value-temperature(?: [^"]*)?">-5\.0°C<\/td>/);
+    assert.match(rowFor(html, 'Beta'), /<td class="ranking-value ranking-value-temperature(?: [^"]*)?">4\.0°C<\/td>/);
 });
 
 test('equal temperature extremes keep the maximum color rather than the minimum color', () => {
@@ -139,10 +148,10 @@ test('non-temperature ranking never highlights its lowest values', () => {
     const features = [station('Alfa', 1), station('Beta', 3)];
     const highest = renderRanking('Precip_24h', 'highest', 'value', features);
     assert.match(rowFor(highest, 'Beta'), /ranking-value-highlight/);
-    assert.doesNotMatch(rowFor(highest, 'Alfa'), /highlight/);
+    assert.doesNotMatch(rowFor(highest, 'Alfa'), /<td class="[^"]*ranking-value-(?:lowest-)?highlight/);
     const lowest = renderRanking('Precip_24h', 'lowest', 'alphabetical-asc', features);
     assert.match(rowFor(lowest, 'Beta'), /ranking-value-highlight/);
-    assert.doesNotMatch(rowFor(lowest, 'Alfa'), /highlight/);
+    assert.doesNotMatch(rowFor(lowest, 'Alfa'), /<td class="[^"]*ranking-value-(?:lowest-)?highlight/);
 });
 
 test('ranking rows use temperature, precipitation, and wind label colors', () => {
@@ -182,8 +191,12 @@ test('extreme rows highlight every cell, including missing elevation', () => {
         for (const name of ['Beta', 'Gamma']) {
             assert.equal((rowFor(html, name).match(/ranking-value-highlight/g) || []).length, 3);
         }
-        assert.doesNotMatch(rowFor(html, 'Delta'), /highlight/);
-        assert.doesNotMatch(rowFor(html, 'Alfa'), /highlight/);
+        assert.doesNotMatch(rowFor(html, 'Delta'), /<td class="[^"]*ranking-value-(?:lowest-)?highlight/);
+        if (ranking === 'temperature') {
+            assert.match(rowFor(html, 'Alfa'), /ranking-value-lowest-highlight/);
+        } else {
+            assert.doesNotMatch(rowFor(html, 'Alfa'), /<td class="[^"]*ranking-value-(?:lowest-)?highlight/);
+        }
     }
 });
 
@@ -197,7 +210,7 @@ test('sorting by elevation keeps missing values last and preserves extremes', ()
     features[1].properties.Elevation = 0;
     features[2].properties.Elevation = null;
     features[3].properties.Elevation = 100;
-    const stationOrder = html => [...html.matchAll(/class="ranking-station[^"]*">([^<]+)<\/td>/g)].map(match => match[1]);
+    const stationOrder = html => [...html.matchAll(/class="ranking-station[^"]*"[^>]*>([^<]+)<\/td>/g)].map(match => match[1]);
     for (const ranking of ['temperature', 'precipitation', 'wind']) {
         features.forEach(feature => { feature.properties.Wind_max = feature.properties.Precip_24h; });
         for (const [sort, expected] of [
@@ -218,9 +231,30 @@ test('column clicks toggle sorting independently and save the primary ranking', 
         value: 'Ta',
         addEventListener: (event, handler) => { rankingParameterSelect.change = handler; }
     };
+    const rankingPeriodTypeSelect = {
+        value: 'daily',
+        addEventListener: (event, handler) => { rankingPeriodTypeSelect.change = handler; }
+    };
+    const rankingMonthSelect = {
+        value: '01',
+        addEventListener: (event, handler) => { rankingMonthSelect[event] = handler; }
+    };
+    const rankingYearSelect = {
+        value: '2026',
+        options: [{ value: '2026' }, { value: '2025' }, { value: '2024' }],
+        addEventListener: (event, handler) => { rankingYearSelect[event] = handler; }
+    };
+    const rankingPeriodSelect = {
+        value: '2001-2030',
+        addEventListener: (event, handler) => { rankingPeriodSelect.change = handler; }
+    };
     const controls = {
         '.rankings-toggle': button('toggle'),
-        '[data-ranking-parameter]': rankingParameterSelect
+        '[data-ranking-parameter]': rankingParameterSelect,
+        '[data-ranking-period-type]': rankingPeriodTypeSelect,
+        '[data-ranking-month]': rankingMonthSelect,
+        '[data-ranking-year]': rankingYearSelect,
+        '[data-ranking-period]': rankingPeriodSelect
     };
     const tables = ['temperature', 'precipitation', 'wind'].map(name => ({
         dataset: { rankingTable: name },
@@ -240,6 +274,9 @@ test('column clicks toggle sorting independently and save the primary ranking', 
         map: {},
         currentHourStr: '12',
         rankingParameterOverride: null,
+        rankingPeriodType: 'daily',
+        rankingPeriodValue: '',
+        availableDates: ['2024-12-01', '2025-01-30', '2025-11-30', '2026-02-01'],
         rankingParameterDefinitions: [
             { key: 'Ta', shortName: 'Ta' },
             { key: 'Tmin_hour', shortName: 'Tmin_hour' },
@@ -255,6 +292,7 @@ test('column clicks toggle sorting independently and save the primary ranking', 
         loadMapPreferences: () => ({}),
         saveMapPreferences: (...args) => saved.push(args.slice(-2)),
         updateRankingsPanel() {},
+        escapeHtml: value => String(value),
         L: {
             control: () => ({ addTo() { this.onAdd(); } }),
             DomUtil: { create: () => div },
@@ -264,13 +302,64 @@ test('column clicks toggle sorting independently and save the primary ranking', 
     vm.runInContext(functionSource('buildRankingsControl', 'updateRankingsPanel') + '\nbuildRankingsControl();', context);
 
     assert.match(div.innerHTML, /<section class="ranking-section">\s*<div class="ranking-table-wrap"><table data-ranking-table="temperature">/);
+    assert.doesNotMatch(div.innerHTML, /data-ranking-heading="temperature"/);
     assert.match(div.innerHTML, /<select class="ranking-parameter-select" data-ranking-parameter/);
+    assert.match(div.innerHTML, /<select data-ranking-period-type aria-label="Typ zestawienia">/);
+    assert.match(div.innerHTML, /data-ranking-month-field hidden>Miesiąc/);
+    assert.match(div.innerHTML, /data-ranking-year-field hidden>Rok/);
+    assert.ok(div.innerHTML.indexOf('data-ranking-year-field') < div.innerHTML.indexOf('data-ranking-month-field'));
+    assert.match(div.innerHTML, /class="ranking-period-field ranking-station-count-field" data-ranking-station-count-field hidden>\s*<span>Liczba stacji:<\/span>\s*<span class="ranking-station-count-value" data-ranking-station-count aria-live="polite"><\/span>/);
+    assert.match(div.innerHTML, /data-ranking-period-field hidden>Okres referencyjny/);
     for (const parameter of ['Ta', 'Tmin_hour', 'Precip_24h', 'Wind_max']) {
-        assert.match(div.innerHTML, new RegExp(`<option value="${parameter}">${parameter}<\\/option>`));
+        assert.match(div.innerHTML, new RegExp(`<option value="${parameter}"(?: title="${parameter}")?>${parameter}<\\/option>`));
     }
     rankingParameterSelect.value = 'Wind_max';
     rankingParameterSelect.change();
     assert.equal(context.rankingParameterOverride, 'Wind_max');
+    rankingPeriodTypeSelect.value = 'monthly';
+    rankingPeriodTypeSelect.change();
+    assert.equal(context.rankingPeriodType, 'monthly');
+    rankingYearSelect.value = '2025';
+    rankingMonthSelect.value = '11';
+    rankingMonthSelect.change();
+    assert.equal(context.rankingPeriodValue, '2025-11');
+    const keyEvent = key => ({
+        key,
+        defaultPrevented: false,
+        preventDefault() { this.defaultPrevented = true; }
+    });
+    const yearUp = keyEvent('ArrowUp');
+    rankingYearSelect.keydown(yearUp);
+    assert.equal(yearUp.defaultPrevented, true);
+    assert.equal(context.rankingPeriodValue, '2026-11');
+    const yearDown = keyEvent('ArrowDown');
+    rankingYearSelect.keydown(yearDown);
+    assert.equal(yearDown.defaultPrevented, true);
+    assert.equal(context.rankingPeriodValue, '2025-11');
+
+    const monthLeft = keyEvent('ArrowLeft');
+    rankingMonthSelect.keydown(monthLeft);
+    assert.equal(monthLeft.defaultPrevented, true);
+    assert.equal(context.rankingPeriodValue, '2025-01');
+    rankingYearSelect.value = '2025';
+    rankingMonthSelect.value = '01';
+    rankingMonthSelect.keydown(keyEvent('ArrowLeft'));
+    assert.equal(context.rankingPeriodValue, '2024-12');
+    rankingYearSelect.value = '2024';
+    rankingMonthSelect.value = '12';
+    rankingMonthSelect.keydown(keyEvent('ArrowRight'));
+    assert.equal(context.rankingPeriodValue, '2025-01');
+
+    rankingPeriodTypeSelect.value = 'yearly';
+    rankingPeriodTypeSelect.change();
+    rankingYearSelect.value = '2024';
+    rankingYearSelect.change();
+    assert.equal(context.rankingPeriodType, 'yearly');
+    assert.equal(context.rankingPeriodValue, '2024');
+    rankingPeriodTypeSelect.value = 'reference';
+    rankingPeriodTypeSelect.change();
+    rankingPeriodSelect.change();
+    assert.equal(context.rankingPeriodValue, '2001-2030');
     buttons['temperature-value'].click();
     assert.deepEqual(saved.at(-1), ['lowest', 'value']);
     buttons['temperature-alphabetical'].click();
