@@ -634,6 +634,11 @@ function addDataToParamGroup(rawValue, suffix, className, positionClass, latlng,
         marker.stationId = feature.properties?.Station_id == null
             ? null
             : String(feature.properties.Station_id);
+        const stationNameTooltip = document.createElement('span');
+        stationNameTooltip.textContent = feature.properties?.Station_name
+            || feature.properties?.Station_id
+            || 'Stacja pomiarowa';
+        marker.bindTooltip(stationNameTooltip, { direction: 'top' });
         const statusNames = { active: 'Aktywna', incomplete: 'Niepełne dane', missing: 'Brak danych', closed: 'Nieczynna / zamknięta' };
         marker.bindPopup(popupContent.replace('__STATION_STATUS__',
             `<span style="display:inline-block; padding:1px 4px; border:1px solid #000; border-radius:3px; color:#000; background-color:${markerStyle.fillColor}; font-weight:bold;">${statusNames[status]}</span>`), {

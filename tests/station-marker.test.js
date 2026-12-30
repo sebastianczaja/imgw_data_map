@@ -146,6 +146,7 @@ function renderMarkers(stations, date = '2026-11-22', hour = '12', latestDate = 
 test('closed and missing stations have only clickable markers and remain filterable', () => {
     const layers = [];
     const popups = [];
+    const tooltips = [];
     const context = vm.createContext({
         visibleStationStatuses: { active: true, incomplete: true, closed: true, missing: true },
         getMarkerStatus: feature => feature.properties.status,
@@ -154,9 +155,15 @@ test('closed and missing stations have only clickable markers and remain filtera
         formatValue: value => value == null ? null : String(value),
         getTemperatureStyle: () => ({ bg: 'white' }),
         getStationHighlightKey: () => '',
+        document: { createElement: () => ({ textContent: '' }) },
         map: { getSize: () => ({ x: 800, y: 600 }) },
         L: {
-            circleMarker: () => ({ kind: 'marker', bindPopup(content) { popups.push(content); }, on() {} }),
+            circleMarker: () => ({
+                kind: 'marker',
+                bindPopup(content) { popups.push(content); },
+                bindTooltip(content, options) { tooltips.push({ content, options }); },
+                on() {}
+            }),
             tooltip: () => ({
                 kind: 'label',
                 setContent() { return this; },
@@ -168,11 +175,13 @@ test('closed and missing stations have only clickable markers and remain filtera
     const group = { addLayer: layer => layers.push(layer.kind) };
     const add = (status, value, key) => context.addDataToParamGroup(
         value, '', 'temp-aktualna', 'etykieta-gora', [0, 0],
-        '__STATION_STATUS__', { properties: { status } }, group, false, '', key
+        '__STATION_STATUS__', { properties: { status, Station_name: 'Test station' } }, group, false, '', key
     );
 
     add('closed', null, '');
     assert.deepEqual(layers, ['marker']);
+    assert.equal(tooltips[0].content.textContent, 'Test station');
+    assert.equal(tooltips[0].options.direction, 'top');
     layers.length = 0;
     add('missing', null, 'Ta');
     assert.deepEqual(layers, ['marker']);
