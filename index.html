@@ -114,12 +114,15 @@
         }
 
         /* Standardowe parametry */
-        .opad-dobowy { background: rgba(255, 255, 255, 0.95) !important; border: 1px solid #4cd137 !important; padding: 0px 2px !important;}
-        .opad-10min { background: rgba(255, 255, 255, 0.95) !important; border: 1px solid #a3cb38 !important; padding: 0px 2px !important;}
-        .wiatr-avg { background: rgba(255, 255, 255, 0.95) !important; border: 1px solid #9980fa !important; padding: 0px 2px !important;}
-        .wiatr-max { background: rgba(255, 255, 255, 0.95) !important; border: 1px solid #52307c !important; padding: 0px 2px !important;}
-        .wysokosc { background: rgba(255, 255, 255, 0.95) !important; border: 1px solid #8d6e63 !important; padding: 0px 2px !important;}
-        .nazwa-stacji { background: rgba(255, 255, 255, 0.95) !important; border: 1px solid #b2bec3 !important; padding: 0px 2px !important;}
+        .opad-dobowy, .opad-10min, .wiatr-avg, .wiatr-max, .wysokosc, .nazwa-stacji {
+            background: none !important;
+            border: none !important;
+            padding: 0 !important;
+        }
+        .stacja-etykieta > div {
+            border: 1px solid #666 !important;
+            box-sizing: border-box !important;
+        }
 
         .leaflet-tooltip-top::before, 
         .leaflet-tooltip-bottom::before, 

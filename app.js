@@ -683,15 +683,15 @@ function addDataToParamGroup(rawValue, suffix, className, positionClass, latlng,
         let tooltipContent;
         let stationHighlightColor = null;
         if (isTemperatureLayer || isPrecipitationLayer || isWindLayer) {
-            let borderStyle = '1px solid #666';
+            const borderStyle = '1px solid #666';
             const labelColor = missingCurrentValue ? '#b0b0b0' : isTemperatureLayer
                 ? getTemperatureStyle(rawValue).bg
                 : getLabelScaleColor(rawValue, isPrecipitationLayer ? precipLabelScale : windLabelScale);
             stationHighlightColor = labelColor;
             const textColor = '#000000';
-            tooltipContent = `<div style="background: ${labelColor} !important; color: ${textColor} !important; text-shadow: none; border: ${borderStyle} !important; box-sizing: content-box !important; width: 100%; height: 100%; display: inline-flex; align-items: center; justify-content: center; margin: -1px -2px; padding: 0 2px; border-radius: 2px;">${formatted}${missingCurrentValue ? '' : suffix}</div>`;
+            tooltipContent = `<div style="background: ${labelColor} !important; color: ${textColor} !important; text-shadow: none; border: ${borderStyle} !important; box-sizing: border-box !important; min-width: 100%; height: 100%; display: inline-flex; align-items: center; justify-content: center; margin: 0; padding: 0 2px; border-radius: 2px;">${formatted}${missingCurrentValue ? '' : suffix}</div>`;
         } else {
-            tooltipContent = `${formatted}${suffix}`;
+            tooltipContent = `<div style="background: rgba(255,255,255,0.95) !important; color: #000000 !important; text-shadow: none; border: 1px solid #666 !important; box-sizing: border-box !important; min-width: 100%; height: 100%; display: inline-flex; align-items: center; justify-content: center; margin: 0; padding: 0 2px; border-radius: 2px;">${formatted}${suffix}</div>`;
         }
 
         const lbl = L.tooltip({ permanent: true, direction: direction, offset: [0, 0], className: fullClassName }).setContent(tooltipContent).setLatLng(latlng);

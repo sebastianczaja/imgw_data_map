@@ -204,6 +204,12 @@ test('empty rankings span all three columns', () => {
     assert.match(renderRanking('Ta', 'highest', 'value', []), /colspan="3">Brak danych/);
 });
 
+test('precipitation, wind, and other parameter labels use a uniform gray border', () => {
+    assert.match(source, /border: \$\{borderStyle\} !important/);
+    assert.match(source, /min-width: 100%; height: 100%/);
+    assert.match(source, /border: 1px solid #666 !important/);
+});
+
 test('sorting by elevation keeps missing values last and preserves extremes', () => {
     const features = [station('Alfa', 1), station('Beta', 3), station('Gamma', 2), station('Delta', 4)];
     features[0].properties.Elevation = 200;
