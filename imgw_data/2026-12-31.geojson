@@ -37131,85 +37131,102 @@
                     "08": {
                         "Ta": 5.7,
                         "Wind_avg": 3.1,
-                        "Wind_max": 9.2
+                        "Wind_max": 9.2,
+                        "Precip": 0.0
                     },
                     "09": {
                         "Ta": 5.7,
                         "Wind_avg": 3.2,
-                        "Wind_max": 8.7
+                        "Wind_max": 8.7,
+                        "Precip": 0.0
                     },
                     "10": {
                         "Ta": 5.8,
                         "Wind_avg": 2.6,
-                        "Wind_max": 9.1
+                        "Wind_max": 9.1,
+                        "Precip": 0.3
                     },
                     "11": {
                         "Ta": 5.7,
                         "Wind_avg": 2.9,
-                        "Wind_max": 9.6
+                        "Wind_max": 9.6,
+                        "Precip": 0.7
                     },
                     "12": {
                         "Ta": 5.7,
                         "Wind_avg": 4.0,
-                        "Wind_max": 9.4
+                        "Wind_max": 9.4,
+                        "Precip": 0.6
                     },
                     "13": {
                         "Ta": 5.9,
                         "Wind_avg": 4.8,
-                        "Wind_max": 11.1
+                        "Wind_max": 11.1,
+                        "Precip": 0.4
                     },
                     "14": {
                         "Ta": 5.9,
                         "Wind_avg": 3.5,
-                        "Wind_max": 12.5
+                        "Wind_max": 12.5,
+                        "Precip": 0.2
                     },
                     "15": {
                         "Ta": 6.0,
                         "Wind_avg": 3.6,
-                        "Wind_max": 10.0
+                        "Wind_max": 10.0,
+                        "Precip": 0.1
                     },
                     "16": {
                         "Ta": 6.1,
                         "Wind_avg": 3.6,
-                        "Wind_max": 9.6
+                        "Wind_max": 9.6,
+                        "Precip": 0.0
                     },
                     "17": {
                         "Ta": 6.1,
                         "Wind_avg": 3.3,
-                        "Wind_max": 11.4
+                        "Wind_max": 11.4,
+                        "Precip": 0.0
                     },
                     "18": {
                         "Ta": 6.3,
                         "Wind_avg": 3.2,
-                        "Wind_max": 9.2
+                        "Wind_max": 9.2,
+                        "Precip": 0.0
                     },
                     "19": {
                         "Ta": 6.5,
                         "Wind_avg": 2.7,
-                        "Wind_max": 11.0
+                        "Wind_max": 11.0,
+                        "Precip": 0.0
                     },
                     "20": {
                         "Ta": 6.6,
                         "Wind_avg": 3.0,
-                        "Wind_max": 9.1
+                        "Wind_max": 9.1,
+                        "Precip": 0.0
                     },
                     "21": {
                         "Ta": 6.5,
                         "Wind_avg": 2.4,
-                        "Wind_max": 8.9
+                        "Wind_max": 8.9,
+                        "Precip": 0.3
                     },
                     "22": {
                         "Ta": 6.7,
                         "Wind_avg": 2.5,
-                        "Wind_max": 8.2
+                        "Wind_max": 8.2,
+                        "Precip": 0.2
                     },
                     "23": {
                         "Ta": 7.0,
                         "Wind_avg": 2.3,
-                        "Wind_max": 7.0
+                        "Wind_max": 7.0,
+                        "Precip": 0.1
                     }
                 },
-                "Number_of_precip_measurements": 0
+                "Number_of_precip_measurements": 24,
+                "Precip_24h": 11.800000000000002
             }
         },
         {
