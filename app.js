@@ -33,7 +33,18 @@ function loadMapPreferences() {
         opacity: 1,
         parameters: ['Temperatura aktualna (Ta)'],
         temperatureRankingDirection: 'highest',
-        temperatureRankingSort: 'value'
+        temperatureRankingSort: 'value',
+        secondaryRankingSorts: {
+            precipitation: { sort: 'value', direction: 'highest' },
+            wind: { sort: 'value', direction: 'highest' }
+        },
+        rankingPeriodType: 'daily',
+        rankingPeriodValue: '',
+        rankingParameterOverride: null,
+        selectedDate: '',
+        selectedHour: 12,
+        zoom: 6.7,
+        visibleStationStatuses: { active: true, incomplete: true, missing: true, closed: true }
     };
 
     try {
@@ -57,7 +68,49 @@ function loadMapPreferences() {
                 ? 'alphabetical-asc'
                 : ['value', 'alphabetical-asc', 'alphabetical-desc', 'elevation-asc', 'elevation-desc'].includes(savedPreferences.temperatureRankingSort)
                     ? savedPreferences.temperatureRankingSort
-                    : 'value'
+                    : 'value',
+            secondaryRankingSorts: ['precipitation', 'wind'].reduce((sorts, name) => {
+                const savedSort = savedPreferences.secondaryRankingSorts?.[name];
+                sorts[name] = {
+                    sort: ['value', 'alphabetical-asc', 'alphabetical-desc', 'elevation-asc', 'elevation-desc'].includes(savedSort?.sort)
+                        ? savedSort.sort
+                        : 'value',
+                    direction: ['highest', 'lowest'].includes(savedSort?.direction)
+                        ? savedSort.direction
+                        : 'highest'
+                };
+                return sorts;
+            }, {}),
+            rankingPeriodType: ['daily', 'monthly', 'yearly', 'reference'].includes(savedPreferences.rankingPeriodType)
+                ? savedPreferences.rankingPeriodType
+                : defaults.rankingPeriodType,
+            rankingPeriodValue: typeof savedPreferences.rankingPeriodValue === 'string'
+                && /^(\d{4}-\d{2}|\d{4}|2001-2030)?$/.test(savedPreferences.rankingPeriodValue)
+                ? savedPreferences.rankingPeriodValue
+                : defaults.rankingPeriodValue,
+            rankingParameterOverride: typeof savedPreferences.rankingParameterOverride === 'string'
+                ? savedPreferences.rankingParameterOverride
+                : defaults.rankingParameterOverride,
+            selectedDate: typeof savedPreferences.selectedDate === 'string'
+                && /^\d{4}-\d{2}-\d{2}$/.test(savedPreferences.selectedDate)
+                ? savedPreferences.selectedDate
+                : defaults.selectedDate,
+            selectedHour: Number.isInteger(Number(savedPreferences.selectedHour))
+                && Number(savedPreferences.selectedHour) >= 0
+                && Number(savedPreferences.selectedHour) <= 23
+                ? Number(savedPreferences.selectedHour)
+                : defaults.selectedHour,
+            zoom: Number.isFinite(Number(savedPreferences.zoom))
+                ? Math.min(18, Math.max(4, Number(savedPreferences.zoom)))
+                : defaults.zoom,
+            visibleStationStatuses: Object.fromEntries(
+                Object.keys(defaults.visibleStationStatuses).map(status => [
+                    status,
+                    typeof savedPreferences.visibleStationStatuses?.[status] === 'boolean'
+                        ? savedPreferences.visibleStationStatuses[status]
+                        : true
+                ])
+            )
         };
     } catch (error) {
         return defaults;
@@ -68,8 +121,8 @@ const initialMapPreferences = loadMapPreferences();
 let temperatureRankingDirection = initialMapPreferences.temperatureRankingDirection;
 let temperatureRankingSort = initialMapPreferences.temperatureRankingSort;
 const secondaryRankingSorts = {
-    precipitation: { sort: 'value', direction: 'highest' },
-    wind: { sort: 'value', direction: 'highest' }
+    precipitation: { ...initialMapPreferences.secondaryRankingSorts.precipitation },
+    wind: { ...initialMapPreferences.secondaryRankingSorts.wind }
 };
 
 function saveMapPreferences(baseLayer, opacity, parameters, rankingDirection, rankingSort) {
@@ -79,23 +132,45 @@ function saveMapPreferences(baseLayer, opacity, parameters, rankingDirection, ra
             opacity,
             parameters,
             temperatureRankingDirection: rankingDirection,
-            temperatureRankingSort: rankingSort
+            temperatureRankingSort: rankingSort,
+            secondaryRankingSorts: {
+                precipitation: { ...secondaryRankingSorts.precipitation },
+                wind: { ...secondaryRankingSorts.wind }
+            },
+            rankingPeriodType,
+            rankingPeriodValue,
+            rankingParameterOverride,
+            selectedDate: document.getElementById('datePicker')?.value || '',
+            selectedHour: Number(document.getElementById('hourSlider')?.value ?? 12),
+            zoom: map.getZoom(),
+            visibleStationStatuses: { ...visibleStationStatuses }
         }));
     } catch (error) {
         console.warn('Nie udało się zapisać ustawień mapy:', error);
     }
 }
 
+function persistCurrentMapPreferences() {
+    const preferences = loadMapPreferences();
+    saveMapPreferences(
+        preferences.baseLayer,
+        preferences.opacity,
+        preferences.parameters,
+        temperatureRankingDirection,
+        temperatureRankingSort
+    );
+}
+
 const map = L.map('map', {
     center: [52.218811, 19.479699],
-    zoom: 6.7,
+    zoom: initialMapPreferences.zoom,
     zoomSnap: 0.1,
     layers: [openTopo],
     zoomControl: false,
     keyboard: false
 });
 
-map.setView([52.218811, 19.479699], 6.7);
+map.setView([52.218811, 19.479699], initialMapPreferences.zoom);
 map.invalidateSize();
 map.whenReady(() => {
     setTimeout(() => {
@@ -182,9 +257,9 @@ const stationChartParameters = [
 ];
 
 let activeTempParam = 'Ta';
-let rankingParameterOverride = null;
-let rankingPeriodType = 'daily';
-let rankingPeriodValue = '';
+let rankingParameterOverride = initialMapPreferences.rankingParameterOverride;
+let rankingPeriodType = initialMapPreferences.rankingPeriodType;
+let rankingPeriodValue = initialMapPreferences.rankingPeriodValue;
 let rankingPeriodRequest = 0;
 const rankingPeriodSummaryCache = new Map();
 let currentHourStr = '12';
@@ -215,7 +290,7 @@ let openStationChartsProperties = null;
 let stationChartRangeData = null;
 let stationChartRangeRequest = 0;
 let stationChartRangePending = false;
-const visibleStationStatuses = { active: true, incomplete: true, missing: true, closed: true };
+const visibleStationStatuses = { ...initialMapPreferences.visibleStationStatuses };
 
 function buildHourlySlots(end) {
     const formatter = new Intl.DateTimeFormat('en-CA', {
@@ -1854,6 +1929,18 @@ function getRankingParametersForPeriod(type) {
     );
 }
 
+function clearMapParameterSelections() {
+    const nonParameterOverlays = new Set([
+        'Nazwa stacji (Station_name)',
+        'Wysokość (Elevation)'
+    ]);
+    document.querySelectorAll('#unified-parameter-list input[data-overlay-label]').forEach(input => {
+        if (input.checked && !nonParameterOverlays.has(input.dataset.overlayLabel)) {
+            input.click();
+        }
+    });
+}
+
 function updateRankingParameterSelect(container, type, preferredKey) {
     const select = container.querySelector('[data-ranking-parameter]');
     const parameters = getRankingParametersForPeriod(type);
@@ -2469,12 +2556,17 @@ function buildRankingsControl() {
         rankingPeriodTypeSelect.addEventListener('change', () => {
             rankingPeriodType = rankingPeriodTypeSelect.value;
             rankingPeriodValue = '';
+            if (['monthly', 'yearly'].includes(rankingPeriodType)) {
+                clearMapParameterSelections();
+            }
             updateRankingsPanel(currentHourStr);
+            saveRankingPreferences();
         });
         const rankingMonthSelect = div.querySelector('[data-ranking-month]');
         rankingMonthSelect.addEventListener('change', () => {
             rankingPeriodValue = `${div.querySelector('[data-ranking-year]').value}-${rankingMonthSelect.value}`;
             updateRankingsPanel(currentHourStr);
+            saveRankingPreferences();
         });
         rankingMonthSelect.addEventListener('keydown', event => {
             if (rankingPeriodType !== 'monthly' || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
@@ -2488,6 +2580,7 @@ function buildRankingsControl() {
             if (currentIndex < 0 || nextIndex < 0 || nextIndex >= availableMonths.length) return;
             rankingPeriodValue = availableMonths[nextIndex];
             updateRankingsPanel(currentHourStr);
+            saveRankingPreferences();
         });
         const rankingYearSelect = div.querySelector('[data-ranking-year]');
         rankingYearSelect.addEventListener('change', () => {
@@ -2495,6 +2588,7 @@ function buildRankingsControl() {
                 ? `${rankingYearSelect.value}-${rankingMonthSelect.value}`
                 : rankingYearSelect.value;
             updateRankingsPanel(currentHourStr);
+            saveRankingPreferences();
         });
         rankingYearSelect.addEventListener('keydown', event => {
             if (!['monthly', 'yearly'].includes(rankingPeriodType)
@@ -2509,16 +2603,19 @@ function buildRankingsControl() {
                 ? `${rankingYearSelect.value}-${rankingMonthSelect.value}`
                 : rankingYearSelect.value;
             updateRankingsPanel(currentHourStr);
+            saveRankingPreferences();
         });
         const rankingPeriodSelect = div.querySelector('[data-ranking-period]');
         rankingPeriodSelect.addEventListener('change', () => {
             rankingPeriodValue = rankingPeriodSelect.value;
             updateRankingsPanel(currentHourStr);
+            saveRankingPreferences();
         });
         const rankingParameterSelect = div.querySelector('[data-ranking-parameter]');
         rankingParameterSelect.addEventListener('change', () => {
             rankingParameterOverride = rankingParameterSelect.value;
             updateRankingsPanel(currentHourStr);
+            saveRankingPreferences();
         });
 
         const toggle = div.querySelector('.rankings-toggle');
@@ -2556,8 +2653,8 @@ function buildRankingsControl() {
                     if (name === 'temperature') {
                         temperatureRankingSort = state.sort;
                         temperatureRankingDirection = state.direction;
-                        saveRankingPreferences();
                     }
+                    saveRankingPreferences();
                     updateRankingsPanel(currentHourStr);
                 });
             });
@@ -2917,12 +3014,13 @@ function buildStationStatusControl() {
             ['closed', '#b0b0b0', 'Stacje nieczynne / zamknięte']
         ];
         div.innerHTML = `<strong>Status stacji</strong>${statuses.map(([key, color, label]) =>
-            `<label><input type="checkbox" data-station-status="${key}" checked><span class="station-status-dot" style="background:${color}"></span>${label}</label>`
+            `<label><input type="checkbox" data-station-status="${key}"${visibleStationStatuses[key] ? ' checked' : ''}><span class="station-status-dot" style="background:${color}"></span>${label}</label>`
         ).join('')}`;
         div.querySelectorAll('input[data-station-status]').forEach(input => {
             input.addEventListener('change', () => {
                 visibleStationStatuses[input.dataset.stationStatus] = input.checked;
                 renderDataForHour(currentHourStr);
+                persistCurrentMapPreferences();
             });
         });
         L.DomEvent.disableClickPropagation(div);
@@ -3197,6 +3295,7 @@ function buildUnifiedLayerControl() {
         }
 
         if (zoomSlider) {
+            zoomSlider.value = String(initialMapPreferences.zoom);
             const syncZoomLabel = () => {
                 if (zoomSlider) zoomSlider.value = String(map.getZoom());
                 if (zoomValLabel) zoomValLabel.textContent = `${Number(map.getZoom()).toFixed(1)}x`;
@@ -3205,6 +3304,7 @@ function buildUnifiedLayerControl() {
                 const nextZoom = parseFloat(e.target.value);
                 map.setZoom(nextZoom);
                 if (zoomValLabel) zoomValLabel.textContent = `${nextZoom.toFixed(1)}x`;
+                persistCurrentMapPreferences();
             });
             syncZoomLabel();
             map.on('zoomend', syncZoomLabel);
@@ -3319,11 +3419,14 @@ function initTimelineUI() {
     ].join('-');
 
     if (hourSlider) {
+        hourSlider.value = String(initialMapPreferences.selectedHour);
+        updateTimeLabel(initialMapPreferences.selectedHour);
         hourSlider.addEventListener('input', (e) => {
             const val = e.target.value;
             updateTimeLabel(val);
             const hourStr = String(val).padStart(2, '0');
             renderDataForHour(hourStr);
+            persistCurrentMapPreferences();
         });
 
         document.addEventListener('keydown', (e) => {
@@ -3336,6 +3439,7 @@ function initTimelineUI() {
                     if (previousDate) {
                         setDatePickerValue(previousDate);
                         loadDataForDate(previousDate, 23);
+                        persistCurrentMapPreferences();
                     }
                     return;
                 }
@@ -3351,6 +3455,7 @@ function initTimelineUI() {
                     if (nextDate) {
                         setDatePickerValue(nextDate);
                         loadDataForDate(nextDate, 0);
+                        persistCurrentMapPreferences();
                     }
                     return;
                 }
@@ -3393,18 +3498,25 @@ function initTimelineUI() {
                             : latest, null);
                     setStationChartDateBounds();
                 }
-                setDatePickerValue(todayStr);
-                loadDataForDate(todayStr);
+                const selectedDate = availableDates.includes(initialMapPreferences.selectedDate)
+                    ? initialMapPreferences.selectedDate
+                    : todayStr;
+                setDatePickerValue(selectedDate);
+                loadDataForDate(selectedDate, initialMapPreferences.selectedHour);
             })
             .catch(() => {
-                setDatePickerValue(todayStr);
-                loadDataForDate(todayStr);
+                const selectedDate = availableDates.includes(initialMapPreferences.selectedDate)
+                    ? initialMapPreferences.selectedDate
+                    : todayStr;
+                setDatePickerValue(selectedDate);
+                loadDataForDate(selectedDate, initialMapPreferences.selectedHour);
             });
 
         datePicker.addEventListener('change', () => {
             updateDatePickerDisplay();
             const selectedHour = hourSlider ? Number(hourSlider.value) : undefined;
             loadDataForDate(datePicker.value, selectedHour);
+            persistCurrentMapPreferences();
         });
     } else {
         loadDataForDate(todayStr);

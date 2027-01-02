@@ -275,6 +275,7 @@ test('column clicks toggle sorting independently and save the primary ranking', 
         querySelectorAll: () => tables
     };
     const saved = [];
+    let clearedParameterSelections = 0;
     const context = vm.createContext({
         rankingsControl: null,
         map: {},
@@ -297,6 +298,7 @@ test('column clicks toggle sorting independently and save the primary ranking', 
         },
         loadMapPreferences: () => ({}),
         saveMapPreferences: (...args) => saved.push(args.slice(-2)),
+        clearMapParameterSelections: () => { clearedParameterSelections += 1; },
         updateRankingsPanel() {},
         escapeHtml: value => String(value),
         L: {
@@ -325,6 +327,7 @@ test('column clicks toggle sorting independently and save the primary ranking', 
     rankingPeriodTypeSelect.value = 'monthly';
     rankingPeriodTypeSelect.change();
     assert.equal(context.rankingPeriodType, 'monthly');
+    assert.equal(clearedParameterSelections, 1);
     rankingYearSelect.value = '2025';
     rankingMonthSelect.value = '11';
     rankingMonthSelect.change();
@@ -358,6 +361,7 @@ test('column clicks toggle sorting independently and save the primary ranking', 
 
     rankingPeriodTypeSelect.value = 'yearly';
     rankingPeriodTypeSelect.change();
+    assert.equal(clearedParameterSelections, 2);
     rankingYearSelect.value = '2024';
     rankingYearSelect.change();
     assert.equal(context.rankingPeriodType, 'yearly');
@@ -381,5 +385,27 @@ test('column clicks toggle sorting independently and save the primary ranking', 
     assert.equal(context.secondaryRankingSorts.precipitation.direction, 'lowest');
     assert.equal(context.secondaryRankingSorts.wind.sort, 'elevation-asc');
     assert.equal(context.secondaryRankingSorts.precipitation.sort, 'value');
-    assert.equal(saved.length, savedCount);
+    assert.equal(saved.length, savedCount + 2);
+});
+
+test('monthly and yearly rankings clear parameter layers but retain station labels and elevations', () => {
+    const inputs = [
+        { checked: true, dataset: { overlayLabel: 'Temperatura aktualna (Ta)' }, click() { this.checked = false; } },
+        { checked: true, dataset: { overlayLabel: 'Suma opadów (Precip_24h)' }, click() { this.checked = false; } },
+        { checked: true, dataset: { overlayLabel: 'Nazwa stacji (Station_name)' }, click() { this.checked = false; } },
+        { checked: true, dataset: { overlayLabel: 'Wysokość (Elevation)' }, click() { this.checked = false; } }
+    ];
+    const context = vm.createContext({
+        document: {
+            querySelectorAll: () => inputs
+        }
+    });
+    vm.runInContext(
+        functionSource('clearMapParameterSelections', 'updateRankingParameterSelect'),
+        context
+    );
+
+    context.clearMapParameterSelections();
+
+    assert.deepEqual(inputs.map(input => input.checked), [false, false, true, true]);
 });
