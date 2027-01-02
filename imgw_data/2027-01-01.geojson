@@ -16225,9 +16225,12 @@
                     "22": {
                         "Precip": 0.0
                     },
-                    "23": {}
+                    "23": {
+                        "Precip": 0.0
+                    }
                 },
-                "Number_of_precip_measurements": 15
+                "Number_of_precip_measurements": 24,
+                "Precip_24h": 0.9999999999999999
             }
         },
         {
